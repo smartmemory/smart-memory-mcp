@@ -1274,7 +1274,7 @@ def register(mcp):
         """Activate a pending decision if all requirements are resolved (no-op otherwise)."""
         try:
             backend = get_backend()
-            return activation_text(decision_id, backend.decision_try_activate(decision_id))
+            return activation_text(decision_id, backend.decision_try_activate(decision_id), read=backend.decision_get)
         except Exception as e:
             logger.error(f"Failed to activate pending decision: {e}", exc_info=True)
             raise

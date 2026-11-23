@@ -6,15 +6,50 @@ gives the text the assistant reads.
 
 from __future__ import annotations
 
+from typing import Any, Callable, Optional
 
-def activation_text(decision_id: str, activated: bool | None) -> str:
+
+def _get(obj: Any, name: str) -> Any:
+    return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+
+
+def activation_text(
+    decision_id: str, activated: bool | None, read: Optional[Callable[[str], Any]] = None
+) -> str:
     """``decision_try_activate``'s answer. None (no readable decision: unknown, or another workspace's) is "not found",
-    the same answer every other decision tool gives for such an id."""
+    the same answer every other decision tool gives for such an id.
+
+    BUG-MCP-ACTIVATE-REPLY-1: on False, ``read`` (the backend's ordinary ``decision_get``) words why: not found,
+    already active, or still pending naming each open requirement the caller may read. A requirement the read marks
+    ``visible: False`` is never named, counted or hinted at (review r1 M1). No ``read``, a failing read, another
+    status or no nameable open requirement keeps the plain pending line. A staged record is not in the item store,
+    so it reads as not found here (telling it apart needs a core signal)."""
     if activated is None:
         return f"Decision not found: {decision_id}"
     if activated:
         return f"Decision {decision_id} activated (pending -> active)"
-    return f"Decision {decision_id} still pending (unresolved requirements remain)"
+    old = f"Decision {decision_id} still pending (unresolved requirements remain)"
+    if read is None:
+        return old
+    try:
+        decision = read(decision_id)
+    except Exception:
+        return old
+    if not decision:
+        return f"Decision not found: {decision_id}"
+    status = _get(decision, "status")
+    if status == "active":
+        return f"Decision {decision_id} is already active"
+    if status != "pending":
+        return old
+    names = [
+        str(_get(req, "description") or "unnamed requirement")
+        for req in (_get(decision, "pending_requirements") or [])
+        if not _get(req, "resolved") and _get(req, "visible") is not False
+    ]
+    if not names:
+        return old
+    return f"Decision {decision_id} still pending: waiting on " + "; ".join(names)
 
 
 def contradiction_lines(decision) -> list[str]:
