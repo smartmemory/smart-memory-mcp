@@ -452,6 +452,21 @@ def _choice_reply(decision: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _alternative_readback(backend: Any, alternative_id: str) -> str:
+    """RETRACT-ALT-READBACK: one ordinary read of the decision kept instead; absent and unreadable read the same.
+
+    The boundary covers reading AND rendering (review r1 M1): the retraction is already done, so no readback fault
+    may hide it or turn it into a tool error."""
+    try:
+        alt = backend.decision_get(alternative_id)
+        if not alt:
+            return f"Alternative {alternative_id} not found"
+        return _decision_text(alt)
+    except Exception as read_error:
+        logger.error(f"Retract readback failed: {read_error}", exc_info=True)
+        return f"The alternative {alternative_id} could not be read back."
+
+
 def register(mcp):
     """Register decision lifecycle and effects tools with the MCP server."""
 
@@ -849,14 +864,20 @@ def register(mcp):
         ),
     )
     @graceful
-    def decision_retract(decision_id: str, reason: str) -> ToolResult:
-        """Retract a decision, marking it as no longer valid."""
+    def decision_retract(decision_id: str, reason: str, alternative_id: Optional[str] = None) -> ToolResult:
+        """Retract a decision, marking it as no longer valid.
+
+        ``alternative_id`` (optional): the decision to keep instead. It is only read, never changed; the reply
+        shows its statement and status when you can read it, so you can confirm the right one remains."""
         try:
             backend = get_backend()
             result = backend.decision_retract(decision_id, reason=reason)
             if result is None:
                 return ToolResult(content=f"Decision not found: {decision_id}")
-            return write_reply(f"Decision retracted: {decision_id}", backend, decision_id)
+            text = f"Decision retracted: {decision_id}"
+            if alternative_id is not None:
+                text += "\n" + _alternative_readback(backend, alternative_id)
+            return write_reply(text, backend, decision_id)
         except Exception as e:
             logger.error(f"Failed to retract decision: {e}", exc_info=True)
             raise
