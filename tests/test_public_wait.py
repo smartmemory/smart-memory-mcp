@@ -2,7 +2,7 @@
 
 The helper in ``tests/public_wait.py`` is prepared, not yet used by a converted test: every MCP save-then-read test
 is a mocked seam, a local-inline Lite read or an explicit per-call ``sync=True`` flow, and the real-worker candidates
-are listed by name in ``tests/data/save_then_read_census.json``. These rows read through the real ``RemoteBackend``
+were listed in the save-then-read census (removed by TEST-MCP-CLIENT-BOARD-TRIAGE-1). These rows read through the real ``RemoteBackend``
 and ``LocalBackend`` ``get`` (only the HTTP or core transport is stubbed) and prove the prepared calls surface every
 outcome the unit requires: queued past the deadline, a fault that stays visible with no retry, the reached
 milestone, and a legacy read that is unchanged.

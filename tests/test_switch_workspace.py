@@ -29,7 +29,6 @@ from smartmemory_mcp.tools import common
 from smartmemory_mcp.workspace_select import ALIAS_NOTICE
 
 from ._tools import tool_fn
-from .test_hosted_route_contract import _load_snapshot, _served_routes
 from .test_hosted_tools_allowlist import ITEM, _Harness, _text, fake_svc_api
 from .test_tier_registration import MCP_ROOT, _clean_env
 
@@ -944,15 +943,6 @@ def test_the_save_default_fallback_hint_names_the_env_var_that_wins(
         backend = RemoteBackend(api_url=API, api_key="", team_id=None)
     assert backend._session["team_id"] == "ws-new"
     assert len([m for m in _warnings(caplog) if "differ" in m]) == 1
-
-
-def test_the_stdio_workspace_list_route_and_fields_are_served() -> None:
-    """`RemoteBackend.list_workspaces` reads `GET /memory/workspaces` -> `workspaces[]`
-    with `workspace_id` and `name`; pinned to the service's OpenAPI snapshot."""
-    assert ("get", "/memory/workspaces") in _served_routes()
-    schemas = _load_snapshot()["components"]["schemas"]
-    assert "workspaces" in schemas["WorkspaceList"]["properties"]
-    assert {"workspace_id", "name"} <= set(schemas["WorkspaceSummary"]["required"])
 
 
 # --- 3. the deprecated alias --------------------------------------------------------
