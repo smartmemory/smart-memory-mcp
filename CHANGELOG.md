@@ -3,6 +3,7 @@
 
 - Removed the save-then-read census (`tests/test_save_then_read_census.py`, `scripts/save_then_read_census.py`, `tests/data/save_then_read_census.json`): a census over this repo's own tests, red since before TEST-TEARDOWN-1. The prepared waits stay covered by `tests/test_public_wait.py`. Same change in smart-memory-client.
 - Moved the hosted route contract (`tests/test_hosted_route_contract.py`), the route-table fixture check (`test_path_id_encoding.py::test_route_table_fixture_matches_service_snapshot`) and the workspace-list schema check (`test_switch_workspace.py::test_the_stdio_workspace_list_route_and_fields_are_served`) to smart-memory-service `tests/contracts/test_mcp_route_contract.py`. They skipped in every mcp job because no service checkout is there. Service runs them against the live app's schema, with mcp pinned.
+- Fix r1 (review r1 M2): new `tests/test_prepared_waits.py` keeps the census's prepared-wait check (body unchanged) over the deferred rows, now in `tests/data/prepared_waits.json`.
 
 ## Unreleased - DECISION-EFFECTS-GRAPH-1
 

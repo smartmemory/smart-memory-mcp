@@ -1,0 +1,31 @@
+{
+  "_about": "Prepared public waits for the save-then-read units still deferred to their owner unit. Kept from the retired census fixture (TEST-MCP-CLIENT-BOARD-TRIAGE-1 fix r1); tests/test_prepared_waits.py runs each one.",
+  "deferred": [
+    {
+      "key": "tests/integration/test_hold_receipt.py::test_conversation_formatter_preserves_real_chunk_hold",
+      "owner": "C49-RW-HARNESS-1",
+      "prepared": "await_public(observe_get(backend, item_id), wait=\"terminal\", deadline_s=30.0)",
+      "where": [
+        "tests/integration/test_hold_receipt.py:158"
+      ]
+    },
+    {
+      "key": "tests/integration/test_hold_receipt.py::test_remote_add_returns_real_hold",
+      "owner": "C49-RW-HARNESS-1",
+      "prepared": "await_public(observe_get(backend, item_id), wait=\"terminal\", deadline_s=30.0)",
+      "where": [
+        "tests/integration/test_hold_receipt.py:52",
+        "tests/integration/test_hold_receipt.py:140"
+      ]
+    },
+    {
+      "key": "tests/integration/test_hold_receipt.py::test_tools_report_real_hold_without_success",
+      "owner": "C49-RW-HARNESS-1",
+      "prepared": "await_public(observe_get(backend, item_id), wait=\"terminal\", deadline_s=30.0)",
+      "where": [
+        "tests/integration/test_hold_receipt.py:52",
+        "tests/integration/test_hold_receipt.py:133"
+      ]
+    }
+  ]
+}
