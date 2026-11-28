@@ -1,6 +1,8 @@
 """The frozen real-use notes of MCP-HOSTED-DECISION-TOOLS-REST-1, as one driver the hosted arm runs.
 
-Notes: smart-memory-ops ``units/MCP-HOSTED-DECISION-TOOLS-REST-1/real-use-notes.md`` (frozen before the code change).
+Notes: smart-memory-ops ``units/MCP-HOSTED-DECISION-TOOLS-REST-1/real-use-notes.md`` (frozen before the code change),
+as revised by ``real-use-notes-2.md`` (fix r1: ``decision_reinforce`` and ``decision_contradict`` are held off the hosted
+list, so notes 4, 6(a) and two note-8 items check that they are not offered).
 Each note is what a person says to an assistant; the driver makes the tool calls the assistant makes, with the
 arguments it would send, and checks the answer in plain code. ``Story`` carries three tool sets: Priya (workspace
 owner), Tom (a member of the same workspace, own connector session) and Sam (another tenant). A tool set maps a tool
@@ -170,25 +172,21 @@ def note3(s: Story) -> None:
     assert f"Decision restored: {d1}" in ok and state_of(s.priya, d1) == "active", ok
 
 
+HELD = (
+    "decision_reinforce",
+    "decision_contradict",
+)  # real-use-notes-2.md: held off the hosted list
+
+
 def note4(s: Story) -> None:
+    """Revision 2: contradict is not offered on the hosted connector; D1 is unchanged."""
     d1 = s.ids["D1"]
-    before = confidence_of(s.priya, d1)
-    out = text(
-        s.priya, "decision_contradict", decision_id=d1, evidence_id=s.ids["M-AE"]
+    before = (state_of(s.priya, d1), confidence_of(s.priya, d1))
+    assert "decision_contradict" not in s.priya, (
+        "decision_contradict is offered on the hosted connector"
     )
-    after = float(one(r"New confidence: ([0-9.]+)", out))
-    assert d1 in out and after < before and "Contradiction count: 1" in out, (
-        before,
-        out,
-    )
-    assert (
-        abs(confidence_of(s.priya, d1) - after) < 0.01
-        and state_of(s.priya, d1) == "active"
-    )
-    prov = text(s.priya, "decision_provenance", decision_id=d1)
-    got = text(s.priya, "decision_get", decision_id=d1)
-    s.observed["note4_provenance"] = prov
-    assert s.ids["M-AE"] in prov or s.ids["M-AE"] in got, (prov, got)
+    assert (state_of(s.priya, d1), confidence_of(s.priya, d1)) == before
+    assert before[0] == "active", before
 
 
 def note5(s: Story) -> None:
@@ -226,14 +224,9 @@ def evidence_receipt(t: str) -> dict:
 
 def note6(s: Story) -> None:
     d1 = s.ids["D1"]
-    before = confidence_of(s.priya, d1)
-    out = text(
-        s.priya, "decision_reinforce", decision_id=d1, evidence_id=s.ids["M-LAB"]
+    assert "decision_reinforce" not in s.priya, (
+        "decision_reinforce is offered on the hosted connector"
     )
-    assert (
-        float(one(r"New confidence: ([0-9.]+)", out)) > before
-        and "Reinforcement count: 1" in out
-    ), (before, out)
     rec = evidence_receipt(s.texts["tag"])
     recorded = text(s.priya, "evidence_record", record=rec)
     s.ids["EV"] = one(r"Evidence recorded: (\S+)", recorded)
@@ -248,7 +241,7 @@ def note6(s: Story) -> None:
     count = one(r"Evidence count: (\d+)", linked)
     prov = text(s.priya, "decision_provenance", decision_id=d1)
     s.observed["note6_provenance"] = prov
-    assert s.ids["M-LAB"] in prov and rec["id"] in prov and s.ids["M-AE"] in prov, prov
+    assert rec["id"] in prov, prov
     again = text(
         s.priya, "decision_link_evidence", decision_id=d1, evidence_id=s.ids["EV"]
     )
@@ -295,8 +288,6 @@ def foreign_calls(s: Story) -> list[tuple[str, dict]]:
     return [
         ("decision_retract", {"decision_id": i["D1"], "reason": "x"}),
         ("decision_restore", {"decision_id": i["D1"], "reason": "x"}),
-        ("decision_contradict", {"decision_id": i["D1"], "evidence_id": i["M-AE"]}),
-        ("decision_reinforce", {"decision_id": i["D1"], "evidence_id": i["M-LAB"]}),
         (
             "decision_link_evidence",
             {"decision_id": i["D1"], "evidence_id": i.get("EV", "ev:0000000000000000")},
@@ -370,38 +361,12 @@ def note8(s: Story) -> None:
 
 
 def own_workspace_evidence(s: Story) -> None:
-    """Note 8 last item: Sam's own decision, with Priya's memory ids as evidence. Refused, or stores nothing readable."""
-    mine = one(
-        r"Decision created: (\S+)",
-        text(
-            s.sam,
-            "decision_create",
-            content=f"Sam's rule ({s.texts['tag']}).",
-            domain="ops",
-        ),
-    )
-    contra = text(
-        s.sam, "decision_contradict", decision_id=mine, evidence_id=s.ids["M-AE"]
-    )
-    reinf = text(
-        s.sam, "decision_reinforce", decision_id=mine, evidence_id=s.ids["M-LAB"]
-    )
-    prov = text(s.sam, "decision_provenance", decision_id=mine)
-    hist = text(s.sam, "decision_history", decision_id=mine)
-    got = text(s.sam, "decision_get", decision_id=mine)
-    s.observed["note8_own_workspace"] = {
-        "contradict": contra,
-        "reinforce": reinf,
-        "provenance": prov,
-        "history": hist,
-    }
-    refused = bool(NOT_FOUND.search(contra)) and bool(NOT_FOUND.search(reinf))
+    """Note 8 last item, revision 2: Sam's connector does not offer the two held tools; Priya's notes stay unreadable."""
+    offered = [name for name in HELD if name in s.sam]
     s.observed["note8_own_workspace_outcome"] = (
-        "refused as not found" if refused else "stored, checked for leaks"
+        f"held tools offered: {offered}" if offered else "held tools not offered"
     )
-    for answer in (contra, reinf, prov, hist, got):
-        assert not any(w in answer for w in priya_words(s)), answer
-        assert "14-007" not in answer and "12 subjects" not in answer, answer
+    assert not offered, offered
     for item in ("M-AE", "M-LAB"):
         assert "not found" in text(s.sam, "memory_get", item_id=s.ids[item]).lower()
 

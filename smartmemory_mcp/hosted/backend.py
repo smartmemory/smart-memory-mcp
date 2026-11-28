@@ -14,18 +14,40 @@ from typing import Any
 import httpx
 
 from ..backends.remote import RemoteBackend
+from .errors import HostedUpstreamError, withheld
 from .exchange import ExchangeCache
 from .identity import HostedAuthError
 
 logger = logging.getLogger(__name__)
+
+# The base backend's error texts for a request that never got an HTTP answer (`remote.py` `_request` and `search`).
+_TRANSPORT_PREFIXES = ("Request failed:", "SmartMemory API unreachable")
 
 
 class HostedNdaRequiredError(RuntimeError):
     """svc-api has gated this hosted call on accepting the beta agreement."""
 
 
+def _withhold_failure(result: Any, method: str, path: str) -> Any:
+    """Review r1 MEDIUM 2: a 5xx body, or a failed request's text (exception text, the internal API URL), never
+    reaches the client. The error dict keeps its shape and status so callers branch as before; 4xx refusals keep
+    their route-worded text."""
+    if not (isinstance(result, dict) and "error" in result):
+        return result
+    status = result.get("status_code")
+    if status is not None and status < 500:
+        return result
+    shown = str(withheld(status, method, path, result.get("body") or result["error"]))
+    out = {"error": shown}
+    if status is not None:
+        out.update(status_code=status, body={"detail": shown})
+    return out
+
+
 class HostedRemoteBackend(RemoteBackend):
     """Per-call backend for one hosted user in one workspace."""
+
+    _upstream_status: int | None = None
 
     def __init__(
         self,
@@ -77,10 +99,27 @@ class HostedRemoteBackend(RemoteBackend):
                 kwargs["json"] = self._search_request_body(
                     dict(kwargs.get("json") or {})
                 )
-        return super()._request(method, path, workspace_id, timeout, **kwargs)
+        result = super()._request(method, path, workspace_id, timeout, **kwargs)
+        return _withhold_failure(result, method, path)
+
+    def search(self, query: str, top_k: int = 5, **kwargs: Any) -> Any:
+        """The base search raises a 5xx body or a failed request's text as its RuntimeError; withhold that text."""
+        self._upstream_status = None
+        try:
+            return super().search(query, top_k, **kwargs)
+        except HostedUpstreamError:
+            raise
+        except RuntimeError as exc:
+            status = self._upstream_status
+            if status is not None or str(exc).startswith(_TRANSPORT_PREFIXES):
+                raise withheld(status, "POST", "/memory/search", exc) from None
+            raise
 
     def _on_http_error(self, response: httpx.Response) -> None:
-        """Promote the beta gate to one shared hosted tool-error path."""
+        """Promote the beta gate to one shared hosted tool-error path; note a 5xx for `search` (review r1 MEDIUM 2)."""
+        if response.status_code >= 500:
+            self._upstream_status = response.status_code
+            return
         if response.status_code != 403:
             return
         try:

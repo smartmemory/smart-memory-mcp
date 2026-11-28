@@ -61,11 +61,10 @@ DECISION_TOOLS = (
     # MCP-HOSTED-DECISION-TOOLS-REST-1: the decision actions. Each is one `RemoteBackend` call on its own service route
     # through the per-call backend (the workspace is the signed-in session's); none takes a path or reads local state,
     # and the service answers another workspace's id as not found. Writes are recorded as the connector acting for the
-    # person; restore stays owner-only (the route's 403).
+    # person; restore stays owner-only (the route's 403). `decision_reinforce` and `decision_contradict` are held OFF
+    # this list until core checks their evidence id (`manager.py` "OPEN GAP"; review r1 MEDIUM 1).
     "decision_retract",
     "decision_restore",
-    "decision_reinforce",
-    "decision_contradict",
     "decision_find_conflicts",
     "decision_link_evidence",
     "evidence_record",

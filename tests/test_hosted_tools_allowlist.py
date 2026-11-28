@@ -74,6 +74,8 @@ EXCLUDED_TOOLS = (
     "peer_chat",  # parked remotely
     "transcript_search",  # local transcript store
     "memory_save_document",  # path-taking, not audited for hosted
+    "decision_reinforce",  # held: core stores an unchecked evidence id (MCP-HOSTED-DECISION-TOOLS-REST-1 review r1)
+    "decision_contradict",  # held: core stores an unchecked evidence id (MCP-HOSTED-DECISION-TOOLS-REST-1 review r1)
 )
 
 FORBIDDEN_RESULT_FRAGMENTS = (
@@ -369,8 +371,8 @@ def test_the_advertised_tools_are_exactly_the_allowlist() -> None:
 
     assert advertised == set(HOSTED_TOOLS)
     assert (
-        len(advertised) == 51
-    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 ten decision actions
+        len(advertised) == 49
+    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 eight decision actions (reinforce/contradict held)
 
 
 @pytest.mark.parametrize("name", EXCLUDED_TOOLS)
@@ -431,8 +433,6 @@ SMOKE_CALLS: list[tuple[str, dict[str, Any]]] = [
     # MCP-HOSTED-DECISION-TOOLS-REST-1
     ("decision_retract", {"decision_id": "dec-1", "reason": "dropped"}),
     ("decision_restore", {"decision_id": "dec-1", "reason": "mistake"}),
-    ("decision_reinforce", {"decision_id": "dec-1", "evidence_id": "mem-1"}),
-    ("decision_contradict", {"decision_id": "dec-1", "evidence_id": "mem-1"}),
     ("decision_find_conflicts", {"decision_id": "dec-1"}),
     ("decision_link_evidence", {"decision_id": "dec-1", "evidence_id": "ev:0123456789abcdef"}),
     ("evidence_record", {"record": {"id": "ev:0123456789abcdef"}}),

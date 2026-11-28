@@ -308,6 +308,9 @@ def test_the_decision_actions_are_advertised_on_the_hosted_connector(hosted_tool
         "evidence_record", "decision_create_pending", "decision_resolve_requirement", "decision_try_activate",
     }  # fmt: skip
     assert wanted <= advertised, wanted - advertised
+    assert not set(notes.HELD) & advertised, (
+        set(notes.HELD) & advertised
+    )  # real-use-notes-2.md
 
 
 @pytest.mark.parametrize("note", [n.__name__ for n in notes.NOTES])

@@ -85,6 +85,9 @@ def build_hosted_server(
         # supported route for that (`local_provider.py:186-200`); there is no
         # per-decorator override.
         on_duplicate="replace",
+        # Review r1 MEDIUM 2: an unexpected exception reaches the client as "Error calling tool '<name>'" only;
+        # `HostedIdentityMiddleware` lets through what our own code raised (`hosted/errors.py`).
+        mask_error_details=True,
     )
 
     # From here on, an unidentified tool call is a hard failure rather than a
