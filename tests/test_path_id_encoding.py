@@ -13,8 +13,9 @@ that could go anywhere else must be refused before any request is sent.
 Route table: the checked-in `tests/fixtures/service_route_table.json`, generated from
 smart-memory-service origin/2.0 (its `_source` line names the sha). When
 SMARTMEMORY_SERVICE_CHECKOUT points at a service checkout, the table is read from that
-checkout's snapshot instead and `test_route_table_fixture_matches_service_snapshot`
-requires the fixture to equal it. Regenerate with
+checkout's snapshot instead. Service `tests/contracts/test_mcp_route_contract.py`
+requires the fixture to equal the service app's routes (moved there by
+TEST-MCP-CLIENT-BOARD-TRIAGE-1: an mcp job has no service checkout). Regenerate with
 `SMARTMEMORY_SERVICE_CHECKOUT=<2.0 checkout> python3 tests/test_path_id_encoding.py --write-route-table`.
 """
 
@@ -51,7 +52,7 @@ HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 
 # Service params declared with Starlette's `:path` convertor (regex `.*`, crosses `/`).
 # OpenAPI drops the convertor, so it is listed here; the snapshot test re-derives it
-# from the service route sources when they are present.
+# from the service route sources (service tests/contracts/test_mcp_route_contract.py).
 PATH_CONVERTORS = {
     ("GET", "/memory/archive/{archive_uri}"),
     ("GET", "/memory/ontology/templates/{template_id}"),
@@ -95,7 +96,7 @@ NORMAL_IDS = ["3f2b6c1e-8a4d-4f7b-9c2e-1a2b3c4d5e6f", "mem_abc123", "dec_3f2b6c1
 
 
 def _find_snapshot() -> Path | None:
-    # Only an explicit checkout (the same override as tests/test_hosted_route_contract.py).
+    # Only an explicit checkout (SMARTMEMORY_SERVICE_CHECKOUT).
     # No sibling auto-discovery: the sibling service checkout may sit on another branch
     # than service origin/2.0, whose routes this package is checked against.
     env = os.environ.get("SMARTMEMORY_SERVICE_CHECKOUT")
@@ -732,31 +733,6 @@ def test_reserved_lists_cover_every_static_sibling_in_the_service():
     siblings = _static_siblings()
     assert "clear-all" in siblings["/memory/"]["DELETE"]
     assert {"pending", "search"} <= siblings["/memory/decisions/"]["GET"]
-
-
-def test_route_table_fixture_matches_service_snapshot():
-    snapshot = _find_snapshot()
-    if snapshot is None:
-        pytest.skip(f"service repo not found ({SNAPSHOT_REL}); fixture used as is")
-    fixture = [tuple(r) for r in json.loads(FIXTURE.read_text())["routes"]]
-    assert fixture == _routes_from_snapshot(snapshot), (
-        "tests/fixtures/service_route_table.json is stale: run "
-        "python3 tests/test_path_id_encoding.py --write-route-table"
-    )
-    routes_dir = snapshot.parents[3] / "memory_service" / "api"
-    declared = set()
-    for source in routes_dir.rglob("*.py"):
-        for m in re.finditer(
-            r'@router\.(\w+)\(\s*"([^"]*:path\}[^"]*)"', source.read_text()
-        ):
-            template = re.sub(r":path\}", "}", m.group(2))
-            declared.update([(m.group(1).upper(), template)])
-    in_table = {(m, t) for m, t in ROUTES}
-    prefixed = {
-        next((m, t) for m, t in in_table if m == method and t.endswith(tail))
-        for method, tail in declared
-    }
-    assert prefixed == PATH_CONVERTORS
 
 
 def _path_sites():

@@ -23,7 +23,7 @@ carries the G43 ``read_status`` (``extraction_state``, ``processing_stage``, ``e
 ``revision``) on the gate-ON arm. A result with no carrier is the legacy arm: readable means ``stored`` and nothing
 more is observable.
 
-Real-worker candidates and the rows owned by U4.42 are listed by name in ``tests/data/save_then_read_census.json``.
+Real-worker candidates were listed in the save-then-read census, removed by TEST-MCP-CLIENT-BOARD-TRIAGE-1.
 """
 
 from __future__ import annotations
