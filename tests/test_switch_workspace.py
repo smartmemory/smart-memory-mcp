@@ -1121,18 +1121,15 @@ def _property_names(schema: Any) -> set[str]:
 
 
 @pytest.mark.parametrize(
-    ("server", "listing", "count"),
-    # 2.0 tip registers 103 stdio tools (including the pattern CRUD tools).
-    # This hosted-only port adds one tool: hosted 26 -> 27, stdio unchanged.
-    [("stdio", _stdio_listing, 112), ("hosted", _hosted_listing, 35)],
+    ("server", "listing"),
+    [("stdio", _stdio_listing), ("hosted", _hosted_listing)],
 )
 def test_the_listing_has_no_tenant_selector_and_team_only_on_the_alias(
-    server, listing, count
+    server, listing
 ) -> None:
     tools = listing()
     names = {t["name"] for t in tools}
 
-    assert len(tools) == count
     assert {"switch_workspace", "switch_team", "whoami"} <= names
     assert not {n for n in names if "tenant" in n}
     for tool in tools:

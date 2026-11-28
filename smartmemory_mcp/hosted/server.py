@@ -166,7 +166,7 @@ def _register_hosted_tools(
     async def hosted_create_workspace(
         name: str, ctx: Context, description: Optional[str] = None
     ) -> str:
-        """Create a private workspace that only you can see (no Team), and return its id.
+        """Create a private workspace that only you can see, and return its id.
 
         Does not switch this session: call switch_workspace with the returned id
         to write there. Agent keys and workspace-bound keys are refused by the server.
