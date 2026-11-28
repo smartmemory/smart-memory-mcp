@@ -4,7 +4,7 @@
 - Hosted failures withhold upstream diagnostics and transport text behind a reference (`hosted/errors.py`, `hosted/backend.py`). Fix r2 preserves six reviewed 5xx outcome codes with MCP-written wording and a boolean `rolled_back` when supplied. Free-form `message`, `state` and other fields are dropped. Unknown codes remain withheld. Package-raised caller-input `ValueError` and `TypeError` messages now pass like `RuntimeError`, while library exceptions and the upstream-text ValueError in hosted effects remain masked. Route-worded 4xx refusals are unchanged. Wire tests cover restore outcomes, upload guidance, negative controls and all 49 hosted tools (`tests/test_hosted_error_masking.py`).
 - `decision_try_activate` answers "Decision not found" when the service reads no decision back (an unknown id, or another workspace's), instead of "still pending".
 - `decision_provenance` names the items recorded by `decision_contradict` ("Contradicted by", ids only, nothing else is read).
-- Real-use run: `tests/real_service/test_hosted_decision_actions_notes.py` runs the eight frozen notes through the hosted tool code on a throwaway stack, with connector tokens minted by the real OAuth exchange route.
+- Real-use checks moved to `smart-memory-service/tests/security/test_hosted_decision_actions_notes.py` (nine checks, service security gate). The file runs the eight frozen notes through the hosted tool code on a throwaway stack, with connector tokens minted by the real OAuth exchange route.
 
 ## 2.0.10
 ## Unreleased - TEST-MCP-CLIENT-BOARD-TRIAGE-1 (tests only, 2026-11-28)
