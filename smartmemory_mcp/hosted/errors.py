@@ -8,8 +8,9 @@ Two layers, both hosted-only (the local and remote servers keep their messages):
    that reference.
 2. At the boundary. The hosted server runs FastMCP with `mask_error_details=True`, so an unexpected exception reaches
    the client as `Error calling tool '<name>'` only. `HostedIdentityMiddleware` lets a message through only when our
-   own package raised it as a `RuntimeError` (after layer 1 those carry route-authored 4xx refusals or fixed text);
-   any other exception (a library's, a ``KeyError`` with a payload in it) stays masked. A deliberate `ToolError`
+   own package raised it as a `RuntimeError`, `ValueError` or `TypeError` (route-authored refusals, fixed wording
+   or caller-input validation text).
+   library exceptions, diagnostic ValueErrors and ``KeyError`` payloads stay masked. A deliberate `ToolError`
    was never masked.
 """
 
@@ -31,6 +32,10 @@ _DETAIL_LOG_CHARS = 2000
 
 
 # --- 2. Layer 1: the backend's upstream failures ---------------------------------------------------------------------
+
+
+class HostedDiagnosticValueError(ValueError):
+    """Upstream diagnostic text that must stay masked even when raised inside this package."""
 
 
 class HostedUpstreamError(RuntimeError):
@@ -75,7 +80,8 @@ def unmasked(exc: BaseException, tool_name: str | None) -> ToolError | None:
     """The error to send in place of FastMCP's masked one, or None to keep the mask (or ``exc``) as it is.
 
     Step 1: only FastMCP's masked wrapper (`Error calling tool '<name>'`) is considered; every other ToolError was
-    raised on purpose and passes unchanged. Step 2: its cause passes only when it is a RuntimeError our own code raised.
+    raised on purpose and passes unchanged. Step 2: its cause passes only when our code raised a runtime or
+    caller-input validation error.
     """
     if (
         not isinstance(exc, ToolError)
@@ -83,7 +89,11 @@ def unmasked(exc: BaseException, tool_name: str | None) -> ToolError | None:
     ):
         return None
     cause = exc.__cause__
-    if isinstance(cause, RuntimeError) and _raised_in_package(cause):
+    if (
+        isinstance(cause, (RuntimeError, ValueError, TypeError))
+        and not isinstance(cause, HostedDiagnosticValueError)
+        and _raised_in_package(cause)
+    ):
         return ToolError(f"Error calling tool {tool_name!r}: {cause}")
     if cause is not None:
         logger.warning(

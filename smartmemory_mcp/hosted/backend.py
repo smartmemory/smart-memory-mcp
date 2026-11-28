@@ -24,14 +24,25 @@ logger = logging.getLogger(__name__)
 _TRANSPORT_PREFIXES = ("Request failed:", "SmartMemory API unreachable")
 
 
+# Default deny: only these reviewed service outcomes may cross the hosted boundary.
+SAFE_5XX_OUTCOMES = {
+    "restore_rolled_back": "Restore failed. Rollback completed.",
+    "restore_incomplete": "Restore failed. Rollback did not complete.",
+    "restore_record_erased": "Restore failed. The decision record was erased.",
+    "decision_view_failed": "Decision view could not be read.",
+    "settings_store_unavailable": "Workspace settings are unavailable.",
+    "store_unavailable": "The memory store is unavailable.",
+}
+
+
 class HostedNdaRequiredError(RuntimeError):
     """svc-api has gated this hosted call on accepting the beta agreement."""
 
 
 def _withhold_failure(result: Any, method: str, path: str) -> Any:
-    """Review r1 MEDIUM 2: a 5xx body, or a failed request's text (exception text, the internal API URL), never
-    reaches the client. The error dict keeps its shape and status so callers branch as before; 4xx refusals keep
-    their route-worded text."""
+    """Withhold diagnostics, preserving only reviewed 5xx codes and boolean rollback outcomes.
+
+    The error dict keeps its status so callers branch as before. 4xx refusals keep their route-worded text."""
     if not (isinstance(result, dict) and "error" in result):
         return result
     status = result.get("status_code")
@@ -41,6 +52,19 @@ def _withhold_failure(result: Any, method: str, path: str) -> Any:
     out = {"error": shown}
     if status is not None:
         out.update(status_code=status, body={"detail": shown})
+        body = result.get("body")
+        detail = body.get("detail") if isinstance(body, dict) else None
+        code = detail.get("code") if isinstance(detail, dict) else None
+        if isinstance(code, str) and code in SAFE_5XX_OUTCOMES:
+            safe: dict[str, Any] = {"code": code}
+            if type(detail.get("rolled_back")) is bool:
+                safe["rolled_back"] = detail["rolled_back"]
+            fields = " ".join(
+                f"{key}={str(value).lower() if type(value) is bool else value}"
+                for key, value in safe.items()
+            )
+            out["error"] = f"{SAFE_5XX_OUTCOMES[code]} {fields} ({shown})"
+            out["body"] = {"detail": safe}
     return out
 
 

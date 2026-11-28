@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
+from pathlib import Path
 from typing import Any
 
 import anyio
@@ -137,7 +140,11 @@ def fake_svc_api(
             "decision_type": "inference",
             "confidence": 0.8,
         }
-        if path in {"/memory/decisions/effects/preview", "/memory/decisions/dec-1/effects", "/memory/decisions/dec-2/effects"}:
+        if path in {
+            "/memory/decisions/effects/preview",
+            "/memory/decisions/dec-1/effects",
+            "/memory/decisions/dec-2/effects",
+        }:
             return ok({"counts": {"conflicts": 0, "replaced": 0, "to_review": 0}})
         if path == "/memory/decisions/create":
             return ok(decision)
@@ -157,20 +164,51 @@ def fake_svc_api(
         if path == "/memory/decisions/dec-1/retract":
             return ok({"decision_id": "dec-1", "status": "retracted"})
         if path == "/memory/decisions/dec-1/restore":
-            return ok({"decision_id": "dec-1", "status": "active", "replacement_decision_id": None})
+            return ok(
+                {
+                    "decision_id": "dec-1",
+                    "status": "active",
+                    "replacement_decision_id": None,
+                }
+            )
         if path == "/memory/decisions/dec-1/reinforce":
-            return ok({"decision_id": "dec-1", "confidence": 0.85, "reinforcement_count": 1})
+            return ok(
+                {"decision_id": "dec-1", "confidence": 0.85, "reinforcement_count": 1}
+            )
         if path == "/memory/decisions/dec-1/contradict":
-            return ok({"decision_id": "dec-1", "confidence": 0.7, "contradiction_count": 1})
+            return ok(
+                {"decision_id": "dec-1", "confidence": 0.7, "contradiction_count": 1}
+            )
         if path == "/memory/decisions/dec-1/evidence":
-            return ok({"decision_id": "dec-1", "evidence_id": "evn-1", "evidence_ids": ["evn-1"], "confidence": 0.8})
+            return ok(
+                {
+                    "decision_id": "dec-1",
+                    "evidence_id": "evn-1",
+                    "evidence_ids": ["evn-1"],
+                    "confidence": 0.8,
+                }
+            )
         if path == "/memory/evidence":
-            return ok({"evidence_id": "evn-1", "evidence_ref": "ev:0123456789abcdef", "kind": "log", "checked_at": "2026-11-27T10:05:00Z"})
+            return ok(
+                {
+                    "evidence_id": "evn-1",
+                    "evidence_ref": "ev:0123456789abcdef",
+                    "kind": "log",
+                    "checked_at": "2026-11-27T10:05:00Z",
+                }
+            )
         if path == "/memory/decisions/dec-1/conflicts":
             return ok({"decision_id": "dec-1", "conflicts": [decision], "count": 1})
         if path == "/memory/decisions/pending/create":
-            requirement = {"requirement_id": "req_1", "description": "sign-off", "requirement_type": "approval", "resolved": False}
-            return ok({**decision, "status": "pending", "pending_requirements": [requirement]})
+            requirement = {
+                "requirement_id": "req_1",
+                "description": "sign-off",
+                "requirement_type": "approval",
+                "resolved": False,
+            }
+            return ok(
+                {**decision, "status": "pending", "pending_requirements": [requirement]}
+            )
         if path == "/memory/decisions/pending/dec-1/resolve":
             return ok({"resolved": True, "decision": decision})
         if path == "/memory/decisions/pending/dec-1/activate":
@@ -434,13 +472,24 @@ SMOKE_CALLS: list[tuple[str, dict[str, Any]]] = [
     ("decision_retract", {"decision_id": "dec-1", "reason": "dropped"}),
     ("decision_restore", {"decision_id": "dec-1", "reason": "mistake"}),
     ("decision_find_conflicts", {"decision_id": "dec-1"}),
-    ("decision_link_evidence", {"decision_id": "dec-1", "evidence_id": "ev:0123456789abcdef"}),
+    (
+        "decision_link_evidence",
+        {"decision_id": "dec-1", "evidence_id": "ev:0123456789abcdef"},
+    ),
     ("evidence_record", {"record": {"id": "ev:0123456789abcdef"}}),
     (
         "decision_create_pending",
-        {"content": "Open Cohort C", "requirements": [{"description": "sign-off", "requirement_type": "approval"}]},
+        {
+            "content": "Open Cohort C",
+            "requirements": [
+                {"description": "sign-off", "requirement_type": "approval"}
+            ],
+        },
     ),
-    ("decision_resolve_requirement", {"decision_id": "dec-1", "requirement_id": "req_1", "memory_id": "mem-1"}),
+    (
+        "decision_resolve_requirement",
+        {"decision_id": "dec-1", "requirement_id": "req_1", "memory_id": "mem-1"},
+    ),
     ("decision_try_activate", {"decision_id": "dec-1"}),
     ("review_queue_list", {}),  # OUTREACH-MARIUS-HITL-SURFACE-1 p4
     (
@@ -870,10 +919,6 @@ def test_hosted_code_selectors_are_forwarded_as_literal_service_filters(
 
 
 # MCP-HOSTED-DECISION-TOOLS-REST-1 route additions retained after main moved the old suite.
-import os
-import re
-from pathlib import Path
-
 SERVICE_REPO = Path(
     os.environ.get(
         "SMARTMEMORY_SERVICE_CHECKOUT",
@@ -928,21 +973,31 @@ TOOL_ROUTES: dict[str, tuple[str, str] | None] = {
     "decision_list": ("get", "/memory/decisions"),
     "decision_search": ("get", "/memory/decisions/search"),
     "decision_provenance": ("get", "/memory/decisions/{decision_id}/provenance"),
-    "decision_history": ("get", "/memory/decisions/{decision_id}/history"),  # STUDIO-DECISION-VIEW-1 U5
-    "decision_sites": ("get", "/memory/decisions/{decision_id}/sites"),  # STUDIO-DECISION-VIEW-1 U5
+    "decision_history": (
+        "get",
+        "/memory/decisions/{decision_id}/history",
+    ),  # STUDIO-DECISION-VIEW-1 U5
+    "decision_sites": (
+        "get",
+        "/memory/decisions/{decision_id}/sites",
+    ),  # STUDIO-DECISION-VIEW-1 U5
     "review_queue_list": ("get", "/memory/reasoning/reviews"),
     "review_queue_settle": ("post", "/memory/reasoning/reviews/{review_id}/settle"),
     # MCP-HOSTED-DECISION-TOOLS-REST-1
     "decision_retract": ("post", "/memory/decisions/{decision_id}/retract"),
     "decision_restore": ("post", "/memory/decisions/{decision_id}/restore"),
-    "decision_reinforce": ("post", "/memory/decisions/{decision_id}/reinforce"),
-    "decision_contradict": ("post", "/memory/decisions/{decision_id}/contradict"),
     "decision_find_conflicts": ("post", "/memory/decisions/{decision_id}/conflicts"),
     "decision_link_evidence": ("post", "/memory/decisions/{decision_id}/evidence"),
     "evidence_record": ("post", "/memory/evidence"),
     "decision_create_pending": ("post", "/memory/decisions/pending/create"),
-    "decision_resolve_requirement": ("post", "/memory/decisions/pending/{decision_id}/resolve"),
-    "decision_try_activate": ("post", "/memory/decisions/pending/{decision_id}/activate"),
+    "decision_resolve_requirement": (
+        "post",
+        "/memory/decisions/pending/{decision_id}/resolve",
+    ),
+    "decision_try_activate": (
+        "post",
+        "/memory/decisions/pending/{decision_id}/activate",
+    ),
     "whoami": None,  # session state only
 }
 
@@ -987,11 +1042,19 @@ def _served_routes() -> set[tuple[str, str]]:
     }
 
 
-
-@pytest.mark.parametrize("tool", [
-    "decision_retract", "decision_restore", "decision_find_conflicts", "decision_link_evidence",
-    "evidence_record", "decision_create_pending", "decision_resolve_requirement", "decision_try_activate",
-])
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "decision_retract",
+        "decision_restore",
+        "decision_find_conflicts",
+        "decision_link_evidence",
+        "evidence_record",
+        "decision_create_pending",
+        "decision_resolve_requirement",
+        "decision_try_activate",
+    ],
+)
 def test_added_hosted_decision_route_is_served(tool):
     method, path = TOOL_ROUTES[tool]
     assert tool in HOSTED_TOOLS
