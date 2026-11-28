@@ -351,13 +351,23 @@ def test_resolve_requirement_reports_a_404_as_not_found(monkeypatch):
 
 
 def test_try_activate_posts_to_the_activate_route(monkeypatch):
-    backend, transport = _remote({"activated": False, "decision": None})
+    backend, transport = _remote(
+        {"activated": False, "decision": {"decision_id": "dec_p", "status": "pending"}}
+    )
     out = _run("decision_try_activate", backend, monkeypatch, decision_id="dec_p")
     assert transport.calls[0][:2] == (
         "POST",
         "/memory/decisions/pending/dec_p/activate",
     )
     assert out == "Decision dec_p still pending (unresolved requirements remain)"
+
+
+def test_try_activate_on_an_unreadable_decision_is_not_found(monkeypatch):
+    """MCP-HOSTED-DECISION-TOOLS-REST-1 note 8: the route reads no decision back (unknown, or another workspace's id),
+    so the answer is "not found", the same as every other decision tool, never "still pending"."""
+    backend, _ = _remote({"activated": False, "decision": None})
+    out = _run("decision_try_activate", backend, monkeypatch, decision_id="dec_p")
+    assert out == "Decision not found: dec_p"
 
 
 # --- Loud failure ------------------------------------------------------------------

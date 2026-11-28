@@ -1,3 +1,10 @@
+## Unreleased - MCP-HOSTED-DECISION-TOOLS-REST-1 (2026-11-28)
+
+- The hosted connector gets the decision actions: `decision_retract`, `decision_restore`, `decision_reinforce`, `decision_contradict`, `decision_find_conflicts`, `decision_link_evidence`, `evidence_record`, `decision_create_pending`, `decision_resolve_requirement` and `decision_try_activate` join the hosted allowlist (51 tools). Each is one call on its own service route through the per-call backend; another workspace's id answers "not found"; writes are recorded as the connector acting for the person; restore stays owner-only.
+- `decision_try_activate` answers "Decision not found" when the service reads no decision back (an unknown id, or another workspace's), instead of "still pending".
+- `decision_provenance` names the items recorded by `decision_contradict` ("Contradicted by", ids only, nothing else is read).
+- Real-use run: `tests/real_service/test_hosted_decision_actions_notes.py` runs the eight frozen notes through the hosted tool code on a throwaway stack, with connector tokens minted by the real OAuth exchange route.
+
 ## 2.0.10
 ## Unreleased - TEST-MCP-CLIENT-BOARD-TRIAGE-1 (tests only, 2026-11-28)
 

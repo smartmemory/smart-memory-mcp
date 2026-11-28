@@ -37,8 +37,8 @@ def test_hosted_tools_have_explicit_directory_annotations() -> None:
 
     assert set(by_name) == set(HOSTED_TOOLS)
     assert (
-        len(by_name) == 41
-    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle
+        len(by_name) == 51
+    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 ten decision actions
     for name, tool in by_name.items():
         assert tool.title, f"{name} is missing a title"
         assert tool.annotations is not None, f"{name} is missing annotations"
@@ -72,4 +72,19 @@ def test_hosted_tools_have_explicit_directory_annotations() -> None:
         "decision_sites",
     ):
         assert by_name[name].annotations.read_only_hint is True
+        assert by_name[name].annotations.destructive_hint is False
+    # MCP-HOSTED-DECISION-TOOLS-REST-1: retract is the one destructive action of the ten; conflicts is a read; the rest are plain writes.
+    assert by_name["decision_retract"].annotations.destructive_hint is True
+    assert by_name["decision_find_conflicts"].annotations.read_only_hint is True
+    for name in (
+        "decision_restore",
+        "decision_reinforce",
+        "decision_contradict",
+        "decision_link_evidence",
+        "evidence_record",
+        "decision_create_pending",
+        "decision_resolve_requirement",
+        "decision_try_activate",
+    ):
+        assert by_name[name].annotations.read_only_hint is False
         assert by_name[name].annotations.destructive_hint is False

@@ -58,6 +58,20 @@ DECISION_TOOLS = (
     "decision_provenance",
     "decision_history",  # STUDIO-DECISION-VIEW-1
     "decision_sites",  # STUDIO-DECISION-VIEW-1
+    # MCP-HOSTED-DECISION-TOOLS-REST-1: the decision actions. Each is one `RemoteBackend` call on its own service route
+    # through the per-call backend (the workspace is the signed-in session's); none takes a path or reads local state,
+    # and the service answers another workspace's id as not found. Writes are recorded as the connector acting for the
+    # person; restore stays owner-only (the route's 403).
+    "decision_retract",
+    "decision_restore",
+    "decision_reinforce",
+    "decision_contradict",
+    "decision_find_conflicts",
+    "decision_link_evidence",
+    "evidence_record",
+    "decision_create_pending",
+    "decision_resolve_requirement",
+    "decision_try_activate",
 )
 # OUTREACH-MARIUS-HITL-SURFACE-1 p4: the review queue, so a replacement held for a person can be shown and settled
 # from the hosted connector. Both go through `backend.request` on the per-call backend: the workspace is the

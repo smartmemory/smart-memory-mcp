@@ -22,6 +22,7 @@ from smartmemory_mcp.backends.interface import (
 )
 from .as_of import with_as_of
 from .decision_effects import counts_summary, write_reply
+from .decision_replies import activation_text, contradiction_lines
 from .decision_attribution import with_attribution, with_history_attribution
 from .common import (
     checked_as_of,
@@ -936,6 +937,7 @@ def register(mcp):
             if provenance.get("reasoning_trace"):
                 parts.append(f"Reasoning trace: {provenance['reasoning_trace']}")
             parts.extend(_provenance_rows(provenance, dated=as_of is not None))
+            parts.extend(contradiction_lines(provenance["decision"]))
             return "\n".join(parts)
         except Exception as e:
             logger.error(f"Failed to get provenance: {e}", exc_info=True)
@@ -1148,12 +1150,7 @@ def register(mcp):
         """Activate a pending decision if all requirements are resolved (no-op otherwise)."""
         try:
             backend = get_backend()
-            activated = backend.decision_try_activate(decision_id)
-            return (
-                f"Decision {decision_id} activated (pending -> active)"
-                if activated
-                else f"Decision {decision_id} still pending (unresolved requirements remain)"
-            )
+            return activation_text(decision_id, backend.decision_try_activate(decision_id))
         except Exception as e:
             logger.error(f"Failed to activate pending decision: {e}", exc_info=True)
             raise
