@@ -1,3 +1,4 @@
+## 2.0.10
 ## Unreleased - DECISION-EFFECTS-GRAPH-1
 
 - Added the read-only `decision_effects` tool for saved decisions and draft previews on local and remote backends, including the hosted connector. Saved-ID reads use the guarded decision route. It returns a one-line count and the ordered effects snapshot with suggested links.
