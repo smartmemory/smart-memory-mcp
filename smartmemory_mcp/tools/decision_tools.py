@@ -421,6 +421,17 @@ def _conflict_text(error: DecisionConflict) -> str:
     return "\n".join(lines)
 
 
+def _unavailable_text(message: str) -> str:
+    """The check-could-not-run refusal, said once: the service's own sentence when it gives one, else ours."""
+    lead = "the conflict check could not run"
+    if message.lower().startswith(lead):
+        return f"Not recorded: {message[0].lower()}{message[1:]}"
+    return (
+        "Not recorded: the conflict check could not run, so the decision was not recorded. "
+        f"Nothing was saved. Try again later. ({message})"
+    )
+
+
 def _choice_reply(decision: Dict[str, Any]) -> Optional[str]:
     """The text of a create answered by a conflict choice that recorded no decision in force now, else None."""
     status = decision.get("status")
@@ -530,10 +541,7 @@ def register(mcp):
                 )
             except DecisionConflictCheckUnavailable as down:
                 return ToolResult(
-                    content=(
-                        "Not recorded: the conflict check could not run, so the decision was not recorded. "
-                        f"Nothing was saved. Try again later. ({down})"
-                    ),
+                    content=_unavailable_text(str(down)),
                     structured_content={"recorded": False, "check_error": down.check_error},
                 )
             held = _choice_reply(decision)

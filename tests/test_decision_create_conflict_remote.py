@@ -162,6 +162,9 @@ def test_an_unavailable_check_says_nothing_was_recorded(monkeypatch):
     )
     text = result.content[0].text
     assert text.startswith("Not recorded: the conflict check could not run")
+    assert text.count("could not run") == 1, (
+        text
+    )  # said once, not wrapped around the service's own sentence
     assert result.structured_content == {
         "recorded": False,
         "check_error": "effects_judge_unavailable",
