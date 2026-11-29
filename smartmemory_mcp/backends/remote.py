@@ -24,6 +24,8 @@ from smartmemory_mcp.tools.common import scoped_options
 from .interface import (
     BackendCapabilities,
     DecisionAlreadyDecided,
+    DecisionConflict,
+    DecisionConflictCheckUnavailable,
     DecisionReplaceHeld,
     DecisionRestoreRefused,
     EvidenceRefused,
@@ -183,6 +185,8 @@ class WriteOutcomeUnknown(RuntimeError):
 class RemoteBackend(BackendCapabilities):
     """HTTP client implementing MemoryBackend protocol for the hosted SmartMemory API."""
 
+    #: DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the service runs the create conflict check.
+    create_conflict_check = True
     unsupported_capabilities = frozenset(
         {"blame_code", "peer_chat", "read_transcript_centered"}
     )
@@ -642,6 +646,17 @@ class RemoteBackend(BackendCapabilities):
     def _conflict_detail(result: Any, code: str) -> dict[str, Any] | None:
         """The 409 ``detail`` of an error result when its ``error_code`` is ``code``, else None."""
         if not isinstance(result, dict) or result.get("status_code") != 409:
+            return None
+        body = result.get("body")
+        detail = body.get("detail") if isinstance(body, dict) else None
+        if isinstance(detail, dict) and detail.get("error_code") == code:
+            return detail
+        return None
+
+    @staticmethod
+    def _error_detail(result: Any, code: str) -> dict[str, Any] | None:
+        """The ``detail`` of an error result of any status when its ``error_code`` is ``code``, else None."""
+        if not isinstance(result, dict) or "error" not in result:
             return None
         body = result.get("body")
         detail = body.get("detail") if isinstance(body, dict) else None
@@ -1579,6 +1594,17 @@ class RemoteBackend(BackendCapabilities):
                 decided.get("action"),
                 str(decided.get("outcome") or decided.get("action") or "settled"),
             )
+        # DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the create door's refusals, each with nothing stored.
+        if conflict := self._conflict_detail(result, "decision_conflict"):
+            raise DecisionConflict(
+                str(conflict.get("message") or ""),
+                list(conflict.get("conflicts") or []),
+                list(conflict.get("choices") or []),
+            )
+        if down := self._error_detail(result, "decision_conflict_check_unavailable"):
+            raise DecisionConflictCheckUnavailable(str(down.get("message") or ""), down.get("check_error"))
+        if bad := self._error_detail(result, "invalid_conflict_choice"):
+            raise ValueError(str(bad.get("message") or "invalid conflict choice; nothing was saved"))
         if err := self._fmt_error(result):
             status = result.get("status_code")
             if none_on_404 and (
@@ -1622,6 +1648,9 @@ class RemoteBackend(BackendCapabilities):
             if value is not None:
                 body[key] = value
         body.update(scoped_options(scope_go_lives=kwargs.get("scope_go_lives")))
+        # DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the caller's answer to an earlier DecisionConflict.
+        if kwargs.get("conflict_choices") is not None:
+            body["conflict_choices"] = kwargs["conflict_choices"]
         return self._strip_scope(
             self._decision_request("POST", "/memory/decisions/create", json=body)
         )
