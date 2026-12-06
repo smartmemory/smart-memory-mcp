@@ -30,14 +30,14 @@ RESERVED_SEGMENTS: dict[str, frozenset[str]] = {
         adapters add admin agents analytics anchors api-keys archive ask audit beta
         by-metadata clear clear-all clustering code context decisions edge entities
         evidence evolution failures feedback governance graph health idp-drift import inference
-        ingest launch licensing link list lite locks logs maintenance okf ontology
-        opinions patterns personalize pipeline plans platform plugins policy procedures
+        ingest items launch licensing link list lite locks logs maintenance okf ontology
+        opinions patterns personalize pipeline placements plans platform plugins policy procedures
         progress read-around reasoning recall reflect result-feedback routing schemas search
         sequences sleep subscriptions summary support sync teams telemetry temporal tenant token-usage
-        validate vector worker workspace-templates workspaces zettel
+        validate vector worker workflows workspace-templates workspaces zettel
         """.split()
     ),
-    "/memory/decisions/": frozenset({"create", "pending", "search", "auto-changes", "effects"}),
+    "/memory/decisions/": frozenset({"create", "pending", "search", "auto-changes", "effects", "digest"}),
     "/memory/decisions/pending/": frozenset({"create"}),
     "/memory/patterns/": frozenset({"seed"}),
     "/memory/agents/": frozenset(),

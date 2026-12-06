@@ -1,3 +1,8 @@
+## Unreleased - Route table catches up with the service (DECISION-RIPPLE-ALERT-1, 2026-12-06)
+
+- test (`tests/fixtures/service_route_table.json`): regenerated from the service snapshot at the DECISION-RIPPLE-ALERT-1 tip (20 routes added: `POST /memory/decisions/{decision_id}/ripple-review`, plus 19 already on service main from the workflow, placement, digest, map and ask-stream units).
+- security (`backends/path_guard.py`): `RESERVED_SEGMENTS` gains the static siblings those routes add, as the completeness test lists them: `items`, `placements`, `workflows` under `/memory/`, `digest` under `/memory/decisions/`, so an id with one of those names is refused before any request. No tool change.
+
 ## 2.0.11
 ## 2.0.10
 ## Unreleased - DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1 (2026-11-29)
