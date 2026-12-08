@@ -24,6 +24,7 @@ from mcp.types import TextContent
 
 from ..backends.remote import ROUTED_BY_DEFAULT, ROUTED_BY_PICK
 from .backend import HostedNdaRequiredError
+from .errors import unmasked
 from .config import HostedConfig
 from .exchange import DEFAULT_EXCHANGE_CACHE, ExchangeCache, get_sm_identity
 from .identity import (
@@ -199,6 +200,8 @@ class HostedIdentityMiddleware(Middleware):
             # retry, no hidden loop.
             auth_error = _hosted_auth_cause(exc)
             if auth_error is None:
+                if (shown := unmasked(exc, _tool_name(context))) is not None:
+                    raise shown from exc
                 raise
             logger.warning("Hosted call lost its authorization: %s", auth_error)
             raise self._unauthorized(auth_error) from exc

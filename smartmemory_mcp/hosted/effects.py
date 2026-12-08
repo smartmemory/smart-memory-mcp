@@ -8,6 +8,8 @@ import logging
 
 from mcp.types import ToolAnnotations
 
+from .errors import HostedDiagnosticValueError
+
 log = logging.getLogger(__name__)
 
 
@@ -74,7 +76,7 @@ def register(mcp):
             log.warning(
                 "Uploaded effects evidence could not be read: %s", result["error"]
             )
-            raise ValueError(result["error"])
+            raise HostedDiagnosticValueError(result["error"])
         # Items carry their own fields plus the requested effects bundle, never
         # other metadata (MCP-MEMGET-META-1).
         raw_items = result.get("items")

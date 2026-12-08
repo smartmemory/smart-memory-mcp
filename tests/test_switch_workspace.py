@@ -293,7 +293,8 @@ HOSTED_LISTING_ROWS = [
     pytest.param(
         503,
         {"detail": "down"},
-        ["Workspace not switched:", "could not list your workspaces (API error 503"],
+        # MCP-HOSTED-DECISION-TOOLS-REST-1 review r1 MEDIUM 2: the status is named, the 5xx body is withheld.
+        ["Workspace not switched:", "could not list your workspaces (SmartMemory API error 503 (details withheld"],
         id="hosted-outage-names-the-status",
     ),
 ]
@@ -326,6 +327,8 @@ def test_the_hosted_refusal_names_why_the_workspace_list_failed(
         assert expected in text, text
     assert "did not respond" not in text
     assert ("read:teams" in text) is (status == 403)
+    if status >= 500:
+        assert "down" not in text, text
 
 
 def test_save_as_default_writes_the_config_only_when_asked(monkeypatch) -> None:

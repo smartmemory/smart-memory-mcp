@@ -538,8 +538,8 @@ class MemoryBackend(Protocol):
         """True when the requirement was found and marked resolved."""
         ...
 
-    def decision_try_activate(self, decision_id: str) -> bool:
-        """True when the pending decision became active."""
+    def decision_try_activate(self, decision_id: str) -> bool | None:
+        """True when the pending decision became active; None when no decision of that id can be read."""
         ...
 
     # --- Patterns, plans, anchors, failure journal (SM-LOCAL-TOOLS-1) ------------

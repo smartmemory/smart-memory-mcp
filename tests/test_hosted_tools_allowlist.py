@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
+from pathlib import Path
 from typing import Any
 
 import anyio
@@ -74,6 +77,8 @@ EXCLUDED_TOOLS = (
     "peer_chat",  # parked remotely
     "transcript_search",  # local transcript store
     "memory_save_document",  # path-taking, not audited for hosted
+    "decision_reinforce",  # held: core stores an unchecked evidence id (MCP-HOSTED-DECISION-TOOLS-REST-1 review r1)
+    "decision_contradict",  # held: core stores an unchecked evidence id (MCP-HOSTED-DECISION-TOOLS-REST-1 review r1)
 )
 
 FORBIDDEN_RESULT_FRAGMENTS = (
@@ -135,7 +140,11 @@ def fake_svc_api(
             "decision_type": "inference",
             "confidence": 0.8,
         }
-        if path in {"/memory/decisions/effects/preview", "/memory/decisions/dec-1/effects", "/memory/decisions/dec-2/effects"}:
+        if path in {
+            "/memory/decisions/effects/preview",
+            "/memory/decisions/dec-1/effects",
+            "/memory/decisions/dec-2/effects",
+        }:
             return ok({"counts": {"conflicts": 0, "replaced": 0, "to_review": 0}})
         if path == "/memory/decisions/create":
             return ok(decision)
@@ -151,6 +160,59 @@ def fake_svc_api(
                     "reason": "amend",
                 }
             )
+        # MCP-HOSTED-DECISION-TOOLS-REST-1: the decision actions, each on its own service route.
+        if path == "/memory/decisions/dec-1/retract":
+            return ok({"decision_id": "dec-1", "status": "retracted"})
+        if path == "/memory/decisions/dec-1/restore":
+            return ok(
+                {
+                    "decision_id": "dec-1",
+                    "status": "active",
+                    "replacement_decision_id": None,
+                }
+            )
+        if path == "/memory/decisions/dec-1/reinforce":
+            return ok(
+                {"decision_id": "dec-1", "confidence": 0.85, "reinforcement_count": 1}
+            )
+        if path == "/memory/decisions/dec-1/contradict":
+            return ok(
+                {"decision_id": "dec-1", "confidence": 0.7, "contradiction_count": 1}
+            )
+        if path == "/memory/decisions/dec-1/evidence":
+            return ok(
+                {
+                    "decision_id": "dec-1",
+                    "evidence_id": "evn-1",
+                    "evidence_ids": ["evn-1"],
+                    "confidence": 0.8,
+                }
+            )
+        if path == "/memory/evidence":
+            return ok(
+                {
+                    "evidence_id": "evn-1",
+                    "evidence_ref": "ev:0123456789abcdef",
+                    "kind": "log",
+                    "checked_at": "2026-11-27T10:05:00Z",
+                }
+            )
+        if path == "/memory/decisions/dec-1/conflicts":
+            return ok({"decision_id": "dec-1", "conflicts": [decision], "count": 1})
+        if path == "/memory/decisions/pending/create":
+            requirement = {
+                "requirement_id": "req_1",
+                "description": "sign-off",
+                "requirement_type": "approval",
+                "resolved": False,
+            }
+            return ok(
+                {**decision, "status": "pending", "pending_requirements": [requirement]}
+            )
+        if path == "/memory/decisions/pending/dec-1/resolve":
+            return ok({"resolved": True, "decision": decision})
+        if path == "/memory/decisions/pending/dec-1/activate":
+            return ok({"activated": True, "decision": decision})
         if path == "/memory/reasoning/reviews":
             return ok({"items": [], "status": "open", "limit": 50, "offset": 0})
         if path == "/memory/reasoning/reviews/conflict_1/settle":
@@ -347,8 +409,8 @@ def test_the_advertised_tools_are_exactly_the_allowlist() -> None:
 
     assert advertised == set(HOSTED_TOOLS)
     assert (
-        len(advertised) == 41
-    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle
+        len(advertised) == 49
+    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 eight decision actions (reinforce/contradict held)
 
 
 @pytest.mark.parametrize("name", EXCLUDED_TOOLS)
@@ -406,6 +468,29 @@ SMOKE_CALLS: list[tuple[str, dict[str, Any]]] = [
     ("decision_provenance", {"decision_id": "dec-1"}),
     ("decision_history", {"decision_id": "dec-1"}),  # STUDIO-DECISION-VIEW-1 U5
     ("decision_sites", {"decision_id": "dec-1"}),  # STUDIO-DECISION-VIEW-1 U5
+    # MCP-HOSTED-DECISION-TOOLS-REST-1
+    ("decision_retract", {"decision_id": "dec-1", "reason": "dropped"}),
+    ("decision_restore", {"decision_id": "dec-1", "reason": "mistake"}),
+    ("decision_find_conflicts", {"decision_id": "dec-1"}),
+    (
+        "decision_link_evidence",
+        {"decision_id": "dec-1", "evidence_id": "ev:0123456789abcdef"},
+    ),
+    ("evidence_record", {"record": {"id": "ev:0123456789abcdef"}}),
+    (
+        "decision_create_pending",
+        {
+            "content": "Open Cohort C",
+            "requirements": [
+                {"description": "sign-off", "requirement_type": "approval"}
+            ],
+        },
+    ),
+    (
+        "decision_resolve_requirement",
+        {"decision_id": "dec-1", "requirement_id": "req_1", "memory_id": "mem-1"},
+    ),
+    ("decision_try_activate", {"decision_id": "dec-1"}),
     ("review_queue_list", {}),  # OUTREACH-MARIUS-HITL-SURFACE-1 p4
     (
         "review_queue_settle",
@@ -831,3 +916,149 @@ def test_hosted_code_selectors_are_forwarded_as_literal_service_filters(
             {"entity_name": "a.helper", "direction": "both", "repo": "r", **selector},
         )
     ]
+
+
+# MCP-HOSTED-DECISION-TOOLS-REST-1 route additions retained after main moved the old suite.
+SERVICE_REPO = Path(
+    os.environ.get(
+        "SMARTMEMORY_SERVICE_CHECKOUT",
+        Path(__file__).resolve().parents[2] / "smart-memory-service",
+    )
+)
+SNAPSHOT = SERVICE_REPO / "tests" / "contracts" / "snapshots" / "openapi_schema.json"
+
+# The route each hosted tool reaches, read off the backend method it calls.
+# `None` means the tool makes no svc-api call of its own.
+TOOL_ROUTES: dict[str, tuple[str, str] | None] = {
+    "memory_save": ("post", "/memory/ingest"),  # pending: POST /memory/add
+    "memory_search": ("post", "/memory/search"),
+    # The hosted variant always takes RemoteBackend.recall, which is search.
+    "memory_recall": ("post", "/memory/search"),
+    "read_around": ("post", "/memory/read-around"),
+    "memory_get": ("get", "/memory/{item_id}"),
+    "memory_explain": ("get", "/memory/{memory_id}/explain"),
+    "memory_recall_pack": ("post", "/memory/recall/pack"),
+    "memory_policy_bundle": ("get", "/memory/policy/bundle"),
+    "memory_update": ("patch", "/memory/{item_id}"),
+    "memory_ask": ("post", "/memory/ask"),
+    "memory_supersede": ("post", "/memory/{item_id}/supersede"),
+    "memory_delete": ("delete", "/memory/{item_id}"),
+    "memory_list": ("get", "/memory/list"),
+    "memory_stats": ("get", "/memory/health"),
+    "memory_save_conversation": (
+        "post",
+        "/memory/ingest/conversation",
+    ),  # a turn pair: POST /memory/add
+    "memory_search_by_metadata": ("get", "/memory/by-metadata"),
+    "memory_feedback": ("post", "/memory/result-feedback"),
+    "code_effects": ("get", "/memory/list"),
+    "code_upload": ("post", "/memory/code/index"),
+    "code_search": ("get", "/memory/code/search"),
+    "code_dead_code": ("get", "/memory/code/dead-code"),
+    "code_dependencies": ("get", "/memory/code/dependencies"),
+    "agent_set_recall_profile": ("put", "/memory/agents/{agent_id}/recall-profile"),
+    "agent_get_recall_profile": ("get", "/memory/agents/{agent_id}/recall-profile"),
+    "reasoning_query_traces": ("post", "/memory/search"),
+    "switch_workspace": ("get", "/memory/workspaces"),
+    "switch_team": (
+        "get",
+        "/memory/workspaces",
+    ),  # deprecated alias of switch_workspace
+    "list_workspaces": ("get", "/memory/workspaces"),
+    "create_workspace": ("post", "/memory/workspaces"),  # WS-POLICY-10 B: no team_id
+    "decision_create": ("post", "/memory/decisions/create"),
+    "decision_supersede": ("post", "/memory/decisions/{decision_id}/supersede"),
+    "decision_effects": ("get", "/memory/decisions/{decision_id}/effects"),
+    "decision_get": ("get", "/memory/decisions/{decision_id}"),
+    "decision_list": ("get", "/memory/decisions"),
+    "decision_search": ("get", "/memory/decisions/search"),
+    "decision_provenance": ("get", "/memory/decisions/{decision_id}/provenance"),
+    "decision_history": (
+        "get",
+        "/memory/decisions/{decision_id}/history",
+    ),  # STUDIO-DECISION-VIEW-1 U5
+    "decision_sites": (
+        "get",
+        "/memory/decisions/{decision_id}/sites",
+    ),  # STUDIO-DECISION-VIEW-1 U5
+    "review_queue_list": ("get", "/memory/reasoning/reviews"),
+    "review_queue_settle": ("post", "/memory/reasoning/reviews/{review_id}/settle"),
+    # MCP-HOSTED-DECISION-TOOLS-REST-1
+    "decision_retract": ("post", "/memory/decisions/{decision_id}/retract"),
+    "decision_restore": ("post", "/memory/decisions/{decision_id}/restore"),
+    "decision_find_conflicts": ("post", "/memory/decisions/{decision_id}/conflicts"),
+    "decision_link_evidence": ("post", "/memory/decisions/{decision_id}/evidence"),
+    "evidence_record": ("post", "/memory/evidence"),
+    "decision_create_pending": ("post", "/memory/decisions/pending/create"),
+    "decision_resolve_requirement": (
+        "post",
+        "/memory/decisions/pending/{decision_id}/resolve",
+    ),
+    "decision_try_activate": (
+        "post",
+        "/memory/decisions/pending/{decision_id}/activate",
+    ),
+    "whoami": None,  # session state only
+}
+
+_PARAMETER = re.compile(r"\{[^}]*\}")
+
+
+def _shape(path: str) -> str:
+    """Normalise path-parameter NAMES away.
+
+    The service spells the id `{item_id}` where the MCP client calls it
+    `{memory_id}`; on the wire they are the same route. Only the shape and the
+    literal segments are contractual.
+    """
+    return _PARAMETER.sub("{}", path)
+
+
+def _load_snapshot() -> dict:
+    if not SERVICE_REPO.is_dir():
+        pytest.skip(
+            f"smart-memory-service is not checked out at {SERVICE_REPO}; the hosted "
+            "route contract cannot be verified in this working copy."
+        )
+    # The directory IS here, so a missing or broken snapshot is a real failure,
+    # never a skip: skipping is how this drift went unnoticed the first time.
+    assert SNAPSHOT.is_file(), (
+        f"{SERVICE_REPO.name} is checked out but its OpenAPI snapshot is missing at "
+        f"{SNAPSHOT}. Regenerate it (smart-memory-service contract tests)."
+    )
+    try:
+        return json.loads(SNAPSHOT.read_text())
+    except (OSError, ValueError) as exc:  # pragma: no cover - corrupt snapshot
+        raise AssertionError(f"could not read {SNAPSHOT}: {exc}") from exc
+
+
+def _served_routes() -> set[tuple[str, str]]:
+    paths = _load_snapshot().get("paths") or {}
+    return {
+        (method.lower(), _shape(path))
+        for path, operations in paths.items()
+        for method in operations
+        if method.lower() in {"get", "post", "put", "patch", "delete"}
+    }
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "decision_retract",
+        "decision_restore",
+        "decision_find_conflicts",
+        "decision_link_evidence",
+        "evidence_record",
+        "decision_create_pending",
+        "decision_resolve_requirement",
+        "decision_try_activate",
+    ],
+)
+def test_added_hosted_decision_route_is_served(tool):
+    method, path = TOOL_ROUTES[tool]
+    assert tool in HOSTED_TOOLS
+    assert (method, _shape(path)) in _served_routes(), (
+        f"hosted tool {tool!r} calls {method.upper()} {path}, which the "
+        "smart-memory-service OpenAPI snapshot does not serve"
+    )

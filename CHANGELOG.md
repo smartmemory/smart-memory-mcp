@@ -2,6 +2,13 @@
 
 - test (`tests/fixtures/service_route_table.json`): regenerated from the service snapshot at the DECISION-RIPPLE-ALERT-1 tip (20 routes added: `POST /memory/decisions/{decision_id}/ripple-review`, plus 19 already on service main from the workflow, placement, digest, map and ask-stream units).
 - security (`backends/path_guard.py`): `RESERVED_SEGMENTS` gains the static siblings those routes add, as the completeness test lists them: `items`, `placements`, `workflows` under `/memory/`, `digest` under `/memory/decisions/`, so an id with one of those names is refused before any request. No tool change.
+## Unreleased - MCP-HOSTED-DECISION-TOOLS-REST-1 (2026-11-28)
+
+- The hosted connector gets the decision actions: `decision_retract`, `decision_restore`, `decision_find_conflicts`, `decision_link_evidence`, `evidence_record`, `decision_create_pending`, `decision_resolve_requirement` and `decision_try_activate` join the hosted allowlist (49 tools). Each is one call on its own service route through the per-call backend; another workspace's id answers "not found"; writes are recorded as the connector acting for the person; restore stays owner-only. `decision_reinforce` and `decision_contradict` stay off the hosted list until core checks their evidence id (review r1 MEDIUM 1).
+- Hosted failures withhold upstream diagnostics and transport text behind a reference (`hosted/errors.py`, `hosted/backend.py`). Fix r2 preserves six reviewed 5xx outcome codes with MCP-written wording and a boolean `rolled_back` when supplied. Free-form `message`, `state` and other fields are dropped. Unknown codes remain withheld. Package-raised caller-input `ValueError` and `TypeError` messages now pass like `RuntimeError`, while library exceptions and the upstream-text ValueError in hosted effects remain masked. Route-worded 4xx refusals are unchanged. Wire tests cover restore outcomes, upload guidance, negative controls and all 49 hosted tools (`tests/test_hosted_error_masking.py`).
+- `decision_try_activate` answers "Decision not found" when the service reads no decision back (an unknown id, or another workspace's), instead of "still pending".
+- `decision_provenance` names the items recorded by `decision_contradict` ("Contradicted by", ids only, nothing else is read).
+- Real-use checks moved to `smart-memory-service/tests/security/test_hosted_decision_actions_notes.py` (nine checks, service security gate). The file runs the eight frozen notes through the hosted tool code on a throwaway stack, with connector tokens minted by the real OAuth exchange route.
 
 ## 2.0.11
 ## 2.0.10

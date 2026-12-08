@@ -1971,13 +1971,16 @@ class RemoteBackend(BackendCapabilities):
         )
         return bool(result and result.get("resolved"))
 
-    def decision_try_activate(self, decision_id: str) -> bool:
-        """POST /memory/decisions/pending/{decision_id}/activate."""
+    def decision_try_activate(self, decision_id: str) -> bool | None:
+        """POST /memory/decisions/pending/{decision_id}/activate. None when the route reads no decision back (unknown,
+        or another workspace's: the route answers ``decision: null``), so the tool says "not found", never "pending"."""
         result = self._decision_request(
             "POST",
             f"/memory/decisions/pending/{path_id(decision_id, under='/memory/decisions/pending/')}/activate",
             json={},
         )
+        if not result.get("activated") and result.get("decision") is None:
+            return None
         return bool(result.get("activated"))
 
     # -- Plans, anchors, failure journal (SM-LOCAL-TOOLS-1) --
