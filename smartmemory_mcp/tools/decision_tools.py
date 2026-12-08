@@ -17,6 +17,8 @@ from mcp.types import ToolAnnotations
 
 from smartmemory_mcp.backends.interface import (
     DecisionAlreadyDecided,
+    DecisionConflict,
+    DecisionConflictCheckUnavailable,
     DecisionRestoreRefused,
     EvidenceRefused,
 )
@@ -368,6 +370,88 @@ def _decision_text(decision: Any, as_of: Optional[str] = None) -> str:
     return "\n".join(lines)
 
 
+# DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the create door's conflict check, rendered for an agent.
+_CONFLICT_CHOICES = ("replace", "keep_both", "cancel")
+_KIND_WORDS = {
+    "replaces": "the new decision would replace it",
+    "clash": "the two cannot both be in force everywhere",
+}
+
+
+def _conflict_choices(raw: Optional[Dict[str, Any]]) -> Optional[Dict[str, Dict[str, Any]]]:
+    """``{rule id: "replace"}`` or ``{rule id: {"choice": ..., "scope": ...}}`` -> the route's shape."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError(
+            'conflict_choices maps each rule id to a choice, for example {"<rule id>": "replace"}. Nothing was saved.'
+        )
+    out: Dict[str, Dict[str, Any]] = {}
+    for rule_id, picked in raw.items():
+        entry = {"choice": picked} if isinstance(picked, str) else dict(picked or {})
+        if entry.get("choice") not in _CONFLICT_CHOICES:
+            raise ValueError(
+                f"conflict_choices[{rule_id!r}] must be one of replace, keep_both, cancel "
+                '(or {"choice": "keep_both", "scope": "..."}). Nothing was saved.'
+            )
+        out[str(rule_id)] = {k: v for k, v in entry.items() if k in ("choice", "scope") and v is not None}
+    return out
+
+
+def _conflict_text(error: DecisionConflict) -> str:
+    """The refusal as plain words: each rule, its id and text, and how to go on."""
+    rules = error.conflicts
+    if not rules:  # a stale choice: the check no longer finds the rule(s) named
+        return f"Not recorded. {error}"
+    lines = [f"Not recorded: this decision contradicts {len(rules)} rule(s) in force. Nothing was saved."]
+    for rule in rules:
+        line = f'- {rule.get("id")}: "{rule.get("content")}" ({_KIND_WORDS.get(rule.get("kind"), rule.get("kind"))}'
+        line += f"; {rule['why']})" if rule.get("why") else ")"
+        if rule.get("dropped"):
+            line += f" Replacing it would drop: {rule['dropped']}"
+        lines.append(line)
+    first = rules[0].get("id")
+    lines += [
+        "To go on, ask the person which they want, then call decision_create again with the same content and",
+        "conflict_choices naming every rule above:",
+        f'  {{"{first}": "replace"}} to replace that rule with this decision,',
+        f'  {{"{first}": "keep_both"}} to keep both in force (a clash needs '
+        f'{{"{first}": {{"choice": "keep_both", "scope": "where the new decision applies"}}}}),',
+        f'  {{"{first}": "cancel"}} to record nothing.',
+    ]
+    return "\n".join(lines)
+
+
+def _unavailable_text(message: str) -> str:
+    """The check-could-not-run refusal, said once: the service's own sentence when it gives one, else ours."""
+    lead = "the conflict check could not run"
+    if message.lower().startswith(lead):
+        return f"Not recorded: {message[0].lower()}{message[1:]}"
+    return (
+        "Not recorded: the conflict check could not run, so the decision was not recorded. "
+        f"Nothing was saved. Try again later. ({message})"
+    )
+
+
+def _choice_reply(decision: Dict[str, Any]) -> Optional[str]:
+    """The text of a create answered by a conflict choice that recorded no decision in force now, else None."""
+    status = decision.get("status")
+    replaced = ", ".join(decision.get("replaced") or [])
+    if status == "cancelled":
+        return "Cancelled: nothing was recorded (you chose cancel for the conflicting rule)."
+    if status == "held_for_review":
+        return (
+            f"Not in force yet: replacing {replaced} is held for review {decision.get('review_id')}. "
+            "The old rule stays in force until a person approves the change."
+        )
+    if status == "scheduled":
+        return (
+            f"Decision recorded: {decision.get('new_item_id')}, scheduled to replace {replaced} "
+            f"from {decision.get('scope_go_lives')}. The old rule stays in force until then."
+        )
+    return None
+
+
 def register(mcp):
     """Register decision lifecycle and effects tools with the MCP server."""
 
@@ -395,6 +479,7 @@ def register(mcp):
         scope_go_lives: Optional[List[Dict[str, Any]]] = None,
         recommended_by: Optional[str] = None,
         decided_by: Optional[str] = None,
+        conflict_choices: Optional[Dict[str, Any]] = None,
     ) -> ToolResult:
         """Record a decision the user stated, with provenance.
 
@@ -406,27 +491,64 @@ def register(mcp):
         dates. A site falls back to the sponsor until an exact entry activates. A
         decision stored this way can later be reinforced, superseded or checked for
         conflicts; one stored with memory_save may not be.
+
+        Every create is checked against the rules in force. If the text contradicts
+        one, nothing is recorded and the reply names each rule (id and text) and the
+        choices. Ask the person, then call again with the same content and
+        conflict_choices, one entry per rule named: {"<rule id>": "replace"},
+        {"<rule id>": "keep_both"} (a clash needs {"choice": "keep_both", "scope":
+        "where the new decision applies"}) or {"<rule id>": "cancel"}. If the check
+        cannot run, nothing is recorded and the reply says so.
         """
         options = scoped_options(scope_go_lives=scope_go_lives)
+        choices = _conflict_choices(conflict_choices)
         attribution = {"recommended_by": recommended_by, "decided_by": decided_by}
         options.update({k: v for k, v in attribution.items() if v is not None})
         # CORE-EXPERTISE-1 Phase 1: rejected_alternatives, rationale, constraints
         # capture the "why" structure that makes decisions usable expertise.
         try:
             backend = get_backend()
-            decision = backend.decision_create(
-                content=content,
-                decision_type=decision_type,
-                confidence=confidence,
-                source_trace_id=source_trace_id,
-                evidence_ids=evidence_ids or [],
-                domain=domain,
-                tags=tags or [],
-                rejected_alternatives=rejected_alternatives or [],
-                rationale=rationale,
-                constraints=constraints or [],
-                **options,
-            )
+            if choices is not None:
+                if not getattr(backend, "create_conflict_check", False):
+                    raise ValueError(
+                        "conflict_choices answers the hosted service's conflict check; local mode runs no conflict "
+                        "check, so there is nothing to answer. Call decision_create without conflict_choices. "
+                        "Nothing was saved."
+                    )
+                options["conflict_choices"] = choices
+            try:
+                decision = backend.decision_create(
+                    content=content,
+                    decision_type=decision_type,
+                    confidence=confidence,
+                    source_trace_id=source_trace_id,
+                    evidence_ids=evidence_ids or [],
+                    domain=domain,
+                    tags=tags or [],
+                    rejected_alternatives=rejected_alternatives or [],
+                    rationale=rationale,
+                    constraints=constraints or [],
+                    **options,
+                )
+            except DecisionConflict as refused:
+                # Not a tool error: the agent reads the rules and the choices and asks the person.
+                return ToolResult(
+                    content=_conflict_text(refused),
+                    structured_content={
+                        "recorded": False,
+                        "conflicts": refused.conflicts,
+                        "choices": refused.choices,
+                    },
+                )
+            except DecisionConflictCheckUnavailable as down:
+                return ToolResult(
+                    content=_unavailable_text(str(down)),
+                    structured_content={"recorded": False, "check_error": down.check_error},
+                )
+            held = _choice_reply(decision)
+            if held is not None:
+                recorded = decision.get("status") == "scheduled"
+                return ToolResult(content=held, structured_content={"recorded": recorded, **decision})
 
             lines = [
                 f"Decision created: {_field(decision, 'decision_id')}",
@@ -441,6 +563,8 @@ def register(mcp):
                 lines.append(f"Rationale: {_field(decision, 'rationale')}")
             if _field(decision, "constraints"):
                 lines.append(f"Constraints: {_field(decision, 'constraints')}")
+            if _field(decision, "replaced"):
+                lines.append(f"Replaced: {', '.join(decision['replaced'])} (no longer in force)")
             return write_reply(with_attribution("\n".join(lines), decision), backend, _field(decision, "decision_id"))
         except Exception as e:
             logger.error(f"Failed to create decision: {e}", exc_info=True)

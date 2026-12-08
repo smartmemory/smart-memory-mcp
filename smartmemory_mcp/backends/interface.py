@@ -58,10 +58,41 @@ class DecisionReplaceHeld(RuntimeError):
     """
 
 
+class DecisionConflict(ValueError):
+    """DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the store refused a create (409 ``decision_conflict``) because the
+    text contradicts rules in force. Nothing was stored.
+
+    ``conflicts`` is the server's list of rules, each ``{id, content, kind, why?, dropped?}`` (``kind`` is ``replaces``
+    or ``clash``); ``choices`` the accepted choices (``replace``, ``keep_both``, ``cancel``); ``str(self)`` the server's
+    own message. Remote mode only: local mode runs no create check (Lite frozen).
+    """
+
+    def __init__(
+        self, message: str, conflicts: list[dict[str, Any]], choices: list[str]
+    ):
+        super().__init__(message or "decision_conflict")
+        self.conflicts = conflicts
+        self.choices = choices
+
+
+class DecisionConflictCheckUnavailable(RuntimeError):
+    """DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the create's conflict check could not run to the end under the
+    workspace's refuse setting (503, or 409 for a partial check, ``decision_conflict_check_unavailable``). Nothing was
+    stored. ``check_error`` is core's code (``effects_preview_unavailable``, ``effects_judge_unavailable``,
+    ``effects_check_partial``)."""
+
+    def __init__(self, message: str, check_error: str | None = None):
+        super().__init__(message or "decision_conflict_check_unavailable")
+        self.check_error = check_error
+
+
 class BackendCapabilities:
     """Central capability check, including explicitly unsupported operations."""
 
     unsupported_capabilities: frozenset[str] = frozenset()
+    #: DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the backend's store runs the create conflict check and reads
+    #: ``conflict_choices``. Local mode does not (Lite frozen), so the tool refuses choices there instead of dropping them.
+    create_conflict_check: bool = False
 
     @classmethod
     def supports(cls, method: str) -> bool:
@@ -344,7 +375,12 @@ class MemoryBackend(Protocol):
     # rendering. Absence is `None`; every other failure raises.
 
     def decision_create(self, content: str, **kwargs: Any) -> dict[str, Any]:
-        """Create a decision. Returns at least decision_id/decision_type/confidence."""
+        """Create a decision. Returns at least decision_id/decision_type/confidence.
+
+        Remote mode: a create that contradicts rules in force raises ``DecisionConflict`` (nothing stored); the
+        caller sends the same create again with ``conflict_choices`` ({rule id: {"choice": ..., "scope"?: ...}}).
+        A check that cannot run raises ``DecisionConflictCheckUnavailable``. The reply of a choice may carry
+        ``status`` ``cancelled`` / ``superseded`` / ``held_for_review`` / ``scheduled`` and ``replaced``."""
         ...
 
     def decision_effects(self, decision_id: str) -> dict[str, Any]:

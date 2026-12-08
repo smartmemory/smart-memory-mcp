@@ -6,7 +6,19 @@
 - `decision_provenance` names the items recorded by `decision_contradict` ("Contradicted by", ids only, nothing else is read).
 - Real-use checks moved to `smart-memory-service/tests/security/test_hosted_decision_actions_notes.py` (nine checks, service security gate). The file runs the eight frozen notes through the hosted tool code on a throwaway stack, with connector tokens minted by the real OAuth exchange route.
 
+## 2.0.11
 ## 2.0.10
+## Unreleased - DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1 (2026-11-29)
+
+OWNER 2026-11-29, to s1-chat, verbatim: "the demo should create a decision in mcp".
+
+- `decision_create` (remote and hosted): the service now checks every create against the rules in force. A contradicting create is not recorded and the tool answers in plain text (not a tool error) naming each rule (id and text), why, and how to go on; `structured_content` is `{"recorded": false, "conflicts", "choices"}`. A check that could not run answers "Not recorded: the conflict check could not run" once, in the service's own words when it gives them (`{"recorded": false, "check_error"}`).
+- New argument `conflict_choices`: `{"<rule id>": "replace" | "keep_both" | "cancel"}` or `{"<rule id>": {"choice": "keep_both", "scope": "..."}}`, sent on the second call. Replies to a choice render `Replaced: <id>`, a held review ("the old rule stays in force until a person approves"), a scheduled replacement, or `Cancelled`. An unknown choice is refused before any call.
+- `backends/interface.py`: `DecisionConflict`, `DecisionConflictCheckUnavailable`, `BackendCapabilities.create_conflict_check`; `backends/remote.py` raises them from the route's 409/503 (`decision_conflict`, `decision_conflict_check_unavailable`) and a `ValueError` for 400 `invalid_conflict_choice`, and forwards `conflict_choices`.
+- Local mode is unchanged (Lite frozen: no create check there); the tool refuses `conflict_choices` in local mode with a plain error instead of dropping it.
+- test: `tests/test_decision_create_conflict_remote.py`.
+- Contract: smart-memory-docs `docs/features/DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1/decision-create-conflict-contract.json`.
+
 ## Unreleased - TEST-MCP-CLIENT-BOARD-TRIAGE-1 (tests only, 2026-11-28)
 
 - Removed the save-then-read census (`tests/test_save_then_read_census.py`, `scripts/save_then_read_census.py`, `tests/data/save_then_read_census.json`): a census over this repo's own tests, red since before TEST-TEARDOWN-1. The prepared waits stay covered by `tests/test_public_wait.py`. Same change in smart-memory-client.
