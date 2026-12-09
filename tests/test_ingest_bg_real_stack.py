@@ -36,15 +36,21 @@ pytest.importorskip("service_common.testing")
 # The fixtures below (``cleanup_falkordb_graphs``, ``retrieval_registry_cleanup``, ``auth_client``) live in the service
 # checkout's root conftest, so an importable ``memory_service`` is not enough: a gate venv that has it on the path but
 # runs this repo's tests errored at setup (LAND-BATCH-2026-12-09-E). Run only when copied into a service checkout.
-if not any((p / "memory_service").is_dir() and (p / "conftest.py").is_file() for p in Path(__file__).resolve().parents):
-    pytest.skip("needs the service checkout's root conftest: copy into smart-memory-service/tests/integration/api/",
-                allow_module_level=True)
+# Per-test skip (a mark), not a module skip: the skip is evaluated before fixture lookup and reports each test's own id.
+IN_SERVICE_CHECKOUT = any(
+    (p / "memory_service").is_dir() and (p / "conftest.py").is_file()
+    for p in Path(__file__).resolve().parents
+)
 
 from memory_service.api import save_receipts  # noqa: E402
 from smartmemory_mcp.backends.remote import RemoteBackend  # noqa: E402
 from smartmemory_mcp.tools import common  # noqa: E402
 
 pytestmark = [
+    pytest.mark.skipif(
+        not IN_SERVICE_CHECKOUT,
+        reason="needs the service checkout's root conftest: copy into smart-memory-service/tests/integration/api/",
+    ),
     pytest.mark.integration,
     pytest.mark.usefixtures("cleanup_falkordb_graphs", "retrieval_registry_cleanup"),
 ]
