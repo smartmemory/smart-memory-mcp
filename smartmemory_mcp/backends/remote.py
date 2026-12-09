@@ -182,8 +182,29 @@ class WriteOutcomeUnknown(RuntimeError):
         )
 
 
+#: INGEST-BG-MCP-1 (G11): what a hosted save may wait for. ``stored``: the call answers once the note is stored and
+#: searchable (the service default). ``extracted``: it holds until the model reader is done.
+SAVE_WAITS = ("stored", "extracted")
+
+
+def save_wait(kwargs: dict[str, Any]) -> str | None:
+    """The ``wait`` a caller sent, checked; ``None`` when none was sent (the service then uses its own default).
+
+    Never defaulted here: a client that always sent ``wait`` would pin a caller, which G6/G10 rule out.
+    """
+    wait = kwargs.get("wait")
+    if wait is None:
+        return None
+    if wait not in SAVE_WAITS:
+        raise ValueError(f"wait must be one of {SAVE_WAITS}, got {wait!r}")
+    return str(wait)
+
+
 class RemoteBackend(BackendCapabilities):
     """HTTP client implementing MemoryBackend protocol for the hosted SmartMemory API."""
+
+    #: The save tools send ``wait`` only to a backend that says it honours it (the local backend does not).
+    supports_save_wait = True
 
     #: DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the service runs the create conflict check.
     create_conflict_check = True
@@ -876,6 +897,8 @@ class RemoteBackend(BackendCapabilities):
             )
         if kwargs.get("use_pipeline"):
             body["use_pipeline"] = True
+        if (wait := save_wait(kwargs)) is not None:
+            body["wait"] = wait
         result = self._request("POST", "/memory/add", json=body, timeout=120) or {}
         if isinstance(result, dict):
             if "schema_version" in result:
@@ -1253,6 +1276,8 @@ class RemoteBackend(BackendCapabilities):
         if kwargs.get("origin") and not context.get("origin"):
             context["origin"] = kwargs["origin"]
         body: dict[str, Any] = {"content": content, "context": context}
+        if (wait := save_wait(kwargs)) is not None:
+            body["wait"] = wait
         result = self._request("POST", "/memory/ingest", timeout=120, json=body)
         if err := self._fmt_error(result):
             return {"error": err}
