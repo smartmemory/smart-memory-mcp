@@ -27,17 +27,17 @@ from urllib.parse import quote
 RESERVED_SEGMENTS: dict[str, frozenset[str]] = {
     "/memory/": frozenset(
         """
-        adapters add admin agents analytics anchors api-keys archive ask audit beta
+        adapters add admin agents analytics anchors api-keys approval-rules archive ask audit beta
         by-metadata clear clear-all clustering code context decisions edge entities
         evidence evolution failures feedback governance graph health idp-drift import inference
         ingest items launch licensing link list lite locks logs maintenance okf ontology
         opinions patterns personalize pipeline placements plans platform plugins policy procedures
         progress read-around reasoning recall reflect result-feedback routing schemas search
-        sequences sleep subscriptions summary support sync teams telemetry temporal tenant token-usage
+        sequences sleep status subscriptions summary support sync teams telemetry temporal tenant token-usage
         validate vector worker workflows workspace-templates workspaces zettel
         """.split()
     ),
-    "/memory/decisions/": frozenset({"create", "pending", "search", "auto-changes", "effects", "digest"}),
+    "/memory/decisions/": frozenset({"create", "pending", "search", "auto-changes", "effects", "digest", "site-rules"}),
     "/memory/decisions/pending/": frozenset({"create"}),
     "/memory/patterns/": frozenset({"seed"}),
     "/memory/agents/": frozenset(),
