@@ -1,3 +1,8 @@
+## Unreleased - SITE-RULES-ON-DATE-1: the route table and path guard know `GET /memory/decisions/site-rules` (2026-12-09)
+
+- `tests/fixtures/service_route_table.json` regenerated from the service branch `feat/site-rules-on-date-1` (`--write-route-table`). It adds the new site-rules route and also routes service main had landed since the last refresh (`/memory/approval-rules` and its pending approve/reject, `/memory/audit/events` and `/export`, `/memory/status/{run_id}`).
+- `RESERVED_SEGMENTS`: `site-rules` under `/memory/decisions/`, and `approval-rules` and `status` under `/memory/`, so an id spelled like one of them is refused before a request instead of reaching that route. `tests/test_path_id_encoding.py` 95 passed.
+
 ## Unreleased - INGEST-BG-MCP-1: hosted saves say what comes back, and `memory_save` takes `wait` (2026-12-09)
 
 - `memory_save` gains an optional `wait` (`"stored"` or `"extracted"`, G11). Left out, nothing is sent and the service's own default decides (no per-caller pinning, G6/G10). The hosted backend puts it in the body of `POST /memory/ingest` and `POST /memory/add` (`backends/remote.py`, `save_wait`; a value outside the two is refused before any request).
