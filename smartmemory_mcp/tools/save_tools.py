@@ -10,7 +10,7 @@ returns after the producer flip (``backends/receipts.py`` for the service wire, 
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
@@ -74,6 +74,19 @@ def _receipt_status(receipt: Dict[str, Any]) -> str:
     return "saved" if receipt.get("terminal") else "queued"
 
 
+#: INGEST-BG-MCP-1: said in the result of a save that answered at ``stored`` (the hosted default). The note is saved
+#: and searchable now; what the model reader derives from its text is not there yet.
+_STORED_NOTE = (
+    " The note is saved and searchable now. Entities, links and decisions the model reads from it "
+    "arrive a few seconds later (save with wait='extracted' to hold the call until they are there)."
+)
+
+
+def _later_facts_note(receipt: Dict[str, Any]) -> str:
+    """The ``_STORED_NOTE`` sentence for a receipt that answered at ``stored``; nothing for any other stage."""
+    return _STORED_NOTE if receipt.get("processing_stage") == "stored" else ""
+
+
 def _item_result(saved: SaveReturn, *, noun: str, detail: str = "") -> ToolResult:
     """One item save (or one item-shaped pipeline result) as a ``ToolResult``. ``detail`` follows ``<noun> saved.``"""
     label = f"{noun} saved.{detail}"
@@ -82,7 +95,10 @@ def _item_result(saved: SaveReturn, *, noun: str, detail: str = "") -> ToolResul
     if receipt is not None:
         fields["item_id"] = str(value)
         fields["status"] = _receipt_status(receipt)
-        return ToolResult(content=f"{noun}: {saved.summary}", structured_content=fields)
+        return ToolResult(
+            content=f"{noun}: {saved.summary}{_later_facts_note(receipt)}",
+            structured_content=fields,
+        )
     if isinstance(value, dict):
         if value.get("status") == "held":
             return ToolResult(
@@ -120,6 +136,30 @@ def _item_result(saved: SaveReturn, *, noun: str, detail: str = "") -> ToolResul
         content=f"{label} Item ID: {value}",
         structured_content={**fields, "status": "saved", "item_id": str(value)},
     )
+
+
+def _wait_kwargs(backend: Any, wait: Optional[str], *, raw: bool) -> Dict[str, Any]:
+    """``{"wait": wait}`` for a backend that honours it, else ``{}``. Refuses what cannot be honoured, never drops it.
+
+    - No ``wait`` sent: nothing is sent (G6/G10: no per-caller pinning, the service default decides).
+    - A raw save (``pending``) has no model read to wait for: ``extracted`` is refused (G98); ``stored`` is what it is.
+    - A backend with no hosted wait (local): ``stored`` is what a local save already returns, so it is not sent;
+      ``extracted`` cannot be honoured and is refused.
+    """
+    if wait is None:
+        return {}
+    if wait == "extracted" and raw:
+        raise ToolError(
+            "wait='extracted' needs a save that goes through extraction: a pending (raw) save is never extracted."
+        )
+    if not getattr(backend, "supports_save_wait", False):
+        if wait == "extracted":
+            raise ToolError(
+                "wait='extracted' is available on the hosted server only; a local save returns once stored and "
+                "extraction runs later."
+            )
+        return {}
+    return {"wait": wait}
 
 
 def _document_result(saved: SaveReturn) -> ToolResult:
@@ -211,6 +251,7 @@ def register_free(mcp):
         metadata: Optional[Dict[str, Any]] = None,
         tags: Optional[List[str]] = None,
         data: Optional[Dict[str, Any]] = None,
+        wait: Optional[Literal["stored", "extracted"]] = None,
     ) -> ToolResult:
         """Save one memory: free text in ``content``, or a structured record in ``data``.
 
@@ -224,11 +265,19 @@ def register_free(mcp):
         ``receipt`` and ``summary`` are None when it did not (``pending``, stored as is, never has one on Lite) and
         none is made up. ``status`` is saved, held (the memory was held for review: see ``reason``), queued (still
         processing) or failed.
+
+        What comes back, and when: by default the call answers as soon as the note is stored and searchable, so a
+        search or recall right after finds it. The entities, links and decisions the model reads from the text arrive
+        a few seconds after the save, not in the reply. Pass ``wait="extracted"`` to hold the call until they are
+        there (only for free text that goes through extraction, never ``pending``; hosted only); ``wait="stored"``
+        asks for the quick answer explicitly. Leave ``wait`` out to get the deployment's default.
         """
         if (content is None) == (data is None):
             raise ToolError("Provide exactly one of content or data.")
         backend = get_backend()
         workspace = target_workspace(backend)
+        if data is not None and wait is not None:
+            raise ToolError("wait applies to content saves, not to data.")
         if data is not None:
             if not memory_type:
                 raise ToolError("data needs memory_type: the registered schema name.")
@@ -245,7 +294,8 @@ def register_free(mcp):
         if tags:
             item_metadata["tags"] = list(tags)
         mtype = memory_type or "semantic"
-        kwargs = {"metadata": item_metadata} if item_metadata else {}
+        kwargs: Dict[str, Any] = {"metadata": item_metadata} if item_metadata else {}
+        kwargs.update(_wait_kwargs(backend, wait, raw=mtype in RAW_MEMORY_TYPES))
         if mtype in RAW_MEMORY_TYPES:
             saved = backend.add_with_receipt(content, memory_type=mtype, **kwargs)
         else:

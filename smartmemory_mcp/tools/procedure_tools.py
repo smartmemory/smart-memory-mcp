@@ -178,7 +178,11 @@ def register(mcp):
         preconditions: list[str] | None = None,
         candidate: bool = False,
     ) -> dict:
-        """Save a human runbook with ordered steps, preconditions and expected outcome."""
+        """Save a human runbook with ordered steps, preconditions and expected outcome.
+
+        A runbook is stored as written and is never read by the model, so there are no model facts to wait for: the
+        save is complete when the call returns (it takes no ``wait``).
+        """
         return _manager().create(
             name,
             steps,

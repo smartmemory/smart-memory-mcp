@@ -1,3 +1,11 @@
+## Unreleased - INGEST-BG-MCP-1: hosted saves say what comes back, and `memory_save` takes `wait` (2026-12-09)
+
+- `memory_save` gains an optional `wait` (`"stored"` or `"extracted"`, G11). Left out, nothing is sent and the service's own default decides (no per-caller pinning, G6/G10). The hosted backend puts it in the body of `POST /memory/ingest` and `POST /memory/add` (`backends/remote.py`, `save_wait`; a value outside the two is refused before any request).
+- The tool says what a save returns: the description tells the model the call answers once the note is stored and searchable, and that entities, links and decisions the model reads from the text arrive a few seconds later. A result whose receipt is at `stored` carries the same sentence; a finished (`extracted`) result does not.
+- Refused rather than dropped: `wait="extracted"` on a `pending` (raw, never extracted) save (G98), on a local backend (extraction there runs later in the work queue), and any `wait` on a structured `data` save. A local save with `wait="stored"` sends nothing, since that is what it already returns.
+- `procedure_create`: the description says a runbook is stored as written and never model-read, so there is nothing to wait for (it takes no `wait`). `memory_save_document` and `memory_save_conversation` are unchanged: their service routes take no `wait`.
+- Tests: `tests/test_ingest_bg_wait.py` (the wire body and the tool's refusals and text, no service) and `tests/test_ingest_bg_real_stack.py` (frozen notes S1-3 to S1-6 through the real tools and `RemoteBackend` against the service app on real FalkorDB, Redis and MongoDB with the real model reader; run copied into a service checkout, skips here).
+
 ## Unreleased - Route table catches up with the service (DECISION-RIPPLE-ALERT-1, 2026-12-06)
 
 - test (`tests/fixtures/service_route_table.json`): regenerated from the service snapshot at the DECISION-RIPPLE-ALERT-1 tip (20 routes added: `POST /memory/decisions/{decision_id}/ripple-review`, plus 19 already on service main from the workflow, placement, digest, map and ask-stream units).
