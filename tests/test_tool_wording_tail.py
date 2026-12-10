@@ -42,9 +42,16 @@ def lite(tmp_path, monkeypatch):
         "GOOGLE_API_KEY",
     ):
         monkeypatch.setenv(name, "")
-    monkeypatch.setenv("SMARTMEMORY_DATA_DIR", str(tmp_path))
+    # Hermetic: the store and everything keyed on HOME live under tmp_path, never a Mac-only default.
+    home = tmp_path / "home"
+    home.mkdir()
+    data = tmp_path / "lite-data"
+    data.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local" / "share"))
+    monkeypatch.setenv("SMARTMEMORY_DATA_DIR", str(data))
     sm = create_lite_memory(
-        data_dir=str(tmp_path),
+        data_dir=str(data),
         pipeline_profile=PipelineConfig.lite(llm_enabled=False),
         spawn_worker=False,
     )
