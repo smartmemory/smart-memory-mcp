@@ -48,7 +48,9 @@ def lite(tmp_path, monkeypatch):
     data = tmp_path / "lite-data"
     data.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local" / "share"))
+    xdg = home / ".local" / "share"
+    xdg.mkdir(parents=True)
+    monkeypatch.setenv("XDG_DATA_HOME", str(xdg))
     monkeypatch.setenv("SMARTMEMORY_DATA_DIR", str(data))
     sm = create_lite_memory(
         data_dir=str(data),
@@ -57,6 +59,13 @@ def lite(tmp_path, monkeypatch):
     )
     backend = LocalBackend()
     backend._mem = sm
+    # LocalBackend.search goes through smartmemory_app.storage, which reads its own cached singleton and data path,
+    # not backend._mem. Pin both to this fixture's store (monkeypatch restores them) so the search cannot read a
+    # store left by an earlier test or a platform default path.
+    import smartmemory_app.storage as _storage
+
+    monkeypatch.setattr(_storage, "_memory", sm)
+    monkeypatch.setattr(_storage, "_data_path", data)
     monkeypatch.setattr(memory_tools, "get_backend", lambda: backend)
     mcp = _FakeMCP()
     memory_tools.register_free(mcp)
