@@ -1,3 +1,11 @@
+## Unreleased - MCP-TOOL-WORDING-1: search names its workspace, update tells the truth about versions, tidier transcript replies (2026-12-10)
+
+- `memory_search` (empty, catalog, full and `cite` replies) and `memory_search_by_metadata` name the workspace searched ("Workspace: <name>", a `workspace` field on structured replies), read before the call like the write tools. `memory_recall`, `memory_list` and `memory_search_advanced` are unchanged here: recall has several structured return shapes of its own, list is a paging read, and advanced search is local-only.
+- `memory_update` description: changing `content` keeps the earlier text and the new text as versions; a metadata or properties only edit adds no version. Probed on a Lite store with current core (two versions after a content edit, none added by a metadata edit).
+- `transcript_search`: a session with no title shows source and date only (no "(untitled session)"); each item's metadata is validated once and shared by the project filter and the render, so one malformed item logs one WARNING, not two.
+- Local `supersede` already logs one WARNING for non-dict nested metadata (REL-2.0-CUT-1 fix round 2, `backends/local.py`); pinned by a test, no code change.
+- Tests: `tests/test_tool_wording_tail.py` (notes N1-N6); `tests/test_memory_supersede_tool.py` docstring pin updated.
+
 ## Unreleased - BUG-MCP-SAVE-HONEST-STATUS-1: saves report what really happened (2026-12-10)
 
 - Hosted `add_with_receipt` sends `use_pipeline: false` for a `pending` (raw) save, so the service default (extraction on) never runs on a raw note. Other types still leave the choice to the service. `procedure_tools` keeps its own body (it also sends `embed: false`).

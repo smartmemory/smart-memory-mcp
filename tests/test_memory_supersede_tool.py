@@ -101,7 +101,10 @@ def test_memory_update_docstring_says_in_place_and_points_at_supersede(tools):
     doc = " ".join((tools["memory_update"].__doc__ or "").split()).lower()
 
     assert "in place" in doc
-    assert "no history" in doc
+    # MCP-UPDATE-HISTORY-DESCRIPTION-1: the description says when a version is kept, not "no history".
+    assert "no history" not in doc
+    assert "keeps the earlier text and the new text as versions" in doc
+    assert "metadata or properties only adds no version" in doc
     assert "memory_supersede" in doc
 
 
