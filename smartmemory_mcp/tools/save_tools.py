@@ -162,6 +162,19 @@ def _wait_kwargs(backend: Any, wait: Optional[str], *, raw: bool) -> Dict[str, A
     return {"wait": wait}
 
 
+#: A document the service already holds adds no new chunks and is still a fine save.
+_DEDUP_DOCUMENT_STATUSES = frozenset({"duplicate", "unchanged", "exists"})
+
+
+def _nothing_stored(noun: str, fields: Dict[str, Any], extra: Dict[str, Any]) -> ToolResult:
+    """A save that stored 0 chunks is `failed`, never `saved` (BUG-MCP-SAVE-HONEST-STATUS-1)."""
+    reason = f"{noun} save stored nothing (0 chunks): the content was empty or produced no chunks."
+    return ToolResult(
+        content=reason,
+        structured_content={**fields, **extra, "status": "failed", "error": reason, "chunks_ingested": 0},
+    )
+
+
 def _document_result(saved: SaveReturn) -> ToolResult:
     value, receipt = saved.value, saved.receipt
     fields: Dict[str, Any] = {"receipt": receipt, "summary": saved.summary}
@@ -173,6 +186,8 @@ def _document_result(saved: SaveReturn) -> ToolResult:
     if not isinstance(value, dict) or not value.get("document_id"):
         raise RuntimeError(f"Document save returned no document id: {value!r}")
     chunks = len(value.get("chunk_ids") or [])
+    if chunks == 0 and value.get("status") not in _DEDUP_DOCUMENT_STATUSES:
+        return _nothing_stored("Document", fields, {"document_id": value["document_id"]})
     return ToolResult(
         content=f"Document processed. ID: {value['document_id']}, chunks: {chunks}, status: {value.get('status')}",
         structured_content={
@@ -215,6 +230,12 @@ def _conversation_result(
     held = [c for c in value.get("chunk_results") or [] if c.get("status") == "held"]
     saved_n = value.get("chunks_ingested", 0)
     failed_n = value.get("chunks_failed", 0) - len(held)
+    if not saved_n and not failed_n and not held:
+        return _nothing_stored(
+            "Conversation",
+            fields,
+            {"conversation_id": value.get("conversation_id") or conversation_id},
+        )
     status = (
         "failed"
         if failed_n and not saved_n
