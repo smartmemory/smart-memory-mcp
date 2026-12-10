@@ -218,21 +218,22 @@ def _item_meta(item: Any) -> dict:
     return meta
 
 
-def _item_cwd(item: Any) -> str | None:
-    return _item_meta(item).get("cwd")
+def _hit_lines(idx: int, item: Any, meta: dict | None = None) -> list[str]:
+    """Render one search hit. Items arrive as MemoryItem, not dict.
 
-
-def _hit_lines(idx: int, item: Any) -> list[str]:
-    """Render one search hit. Items arrive as MemoryItem, not dict."""
-    meta = _item_meta(item)
+    ``meta`` is the item's already-validated provenance (MCP-TOOL-WORDING-1: read once per item, so a malformed
+    item warns once however many steps use it); read here only when a caller passes none.
+    """
+    if meta is None:
+        meta = _item_meta(item)
     origin = meta.get("origin") or "?"
     source = meta.get("agent") or (origin.split(":", 1)[1] if ":" in origin else origin)
-    title = meta.get("title") or "(untitled session)"
+    title = meta.get("title")
     when = getattr(item, "reference_time", None) or meta.get("session_date") or ""
     content = (getattr(item, "content", None) or "").strip().replace("\n", " ")
     if len(content) > 500:
         content = content[:500] + "…"
-    head = f"{idx}. [{source}] {title}"
+    head = f"{idx}. [{source}]" + (f" {title}" if title else "")
     if when:
         head += f"  ({when})"
     lines = [head, f"   {content}"]
@@ -389,6 +390,8 @@ def register(mcp):
         # U5.21 (C4): a hit past the fetch was never asked for, so it is neither filtered nor shown.
         results = gated_fetch_bound(found, fetch, where="transcript search") or []
 
+        # Validate each item once; the project filter and the render share the result.
+        metas = {id(item): _item_meta(item) for item in results}
         note = ""
         if project:
             # U5.21 (C3/C8): a full fetch is a stop at the bound, decided from the rows fetched BEFORE this filter: the
@@ -397,7 +400,7 @@ def register(mcp):
             root = str(Path(project).expanduser().resolve())
             kept, unknown = [], 0
             for item in results:
-                cwd = _item_cwd(item)
+                cwd = metas[id(item)].get("cwd")
                 if not cwd:
                     unknown += 1
                     continue
@@ -440,7 +443,7 @@ def register(mcp):
         scope = f"source={source}" + (f", project={project}" if project else "")
         lines = [f"{len(results)} session(s) matching {query!r} ({scope}):", ""]
         for i, item in enumerate(results, 1):
-            lines.extend(_hit_lines(i, item))
+            lines.extend(_hit_lines(i, item, metas[id(item)]))
             lines.append("")
         return "\n".join(lines).rstrip() + note
 

@@ -617,6 +617,8 @@ def register_free(mcp):
         # Search failures must become MCP errors, including connection failures.
         validate_channel_weights(channel_weights)
         backend = get_backend()
+        # MCP-SEARCH-WORKSPACE-ECHO-1: read the label before the call, so it is the workspace this search used.
+        workspace = target_workspace(backend)
         # SELF-IMPROVE-6 fix: pass actual top_k, not 3x over-fetch.
         # Over-fetch for origin filtering + reranking happens server-side.
         # The old 3x inflated shown_ids for feedback, diluting selection_rate.
@@ -665,14 +667,17 @@ def register_free(mcp):
             )
             if cite:
                 # RECALL-CITATIONS-1: distinguish "no results" from "no citations requested"
-                return {
-                    "items": [],
-                    "footnote_block": "",
-                    "citations": [],
-                    "message": message,
-                    **({"partial": list(partial)} if partial else {}),
-                }
-            return message
+                return name_workspace(
+                    {
+                        "items": [],
+                        "footnote_block": "",
+                        "citations": [],
+                        "message": message,
+                        **({"partial": list(partial)} if partial else {}),
+                    },
+                    workspace,
+                )
+            return name_workspace(message, workspace)
 
         # RECALL-CITATIONS-1: when cite=True, return structured payload with
         # pre-formatted footnote_block ready for the consuming agent to paste.
@@ -684,14 +689,17 @@ def register_free(mcp):
 
             citations = [c.to_dict() for c in build_citations(results)]
             footnote_block = build_footnote_block(results)
-            return {
-                "items": [
-                    model_item(_strip_identity_metadata(item)) for item in results
-                ],
-                "citations": citations,
-                "footnote_block": footnote_block,
-                **({"partial": list(partial)} if partial else {}),
-            }
+            return name_workspace(
+                {
+                    "items": [
+                        model_item(_strip_identity_metadata(item)) for item in results
+                    ],
+                    "citations": citations,
+                    "footnote_block": footnote_block,
+                    **({"partial": list(partial)} if partial else {}),
+                },
+                workspace,
+            )
 
         # SELF-IMPROVE-6: capture search_session_id from backend (RemoteBackend stores it
         # on _last_search_session_id after reading the X-Search-Session-Id response header).
@@ -707,7 +715,7 @@ def register_free(mcp):
                 catalog += f"\n\n{marker}"
             if session_id_from_search:
                 catalog += f"\n\nsearch_session_id: {session_id_from_search}"
-            return catalog
+            return name_workspace(catalog, workspace)
 
         output = [f"Found {len(results)} results for '{query}':\n"]
         for i, item in enumerate(results, 1):
@@ -754,7 +762,7 @@ def register_free(mcp):
             output.append(f"\n{marker}")
         if session_id_from_search:
             output.append(f"\nsearch_session_id: {session_id_from_search}")
-        return "\n".join(output)
+        return name_workspace("\n".join(output), workspace)
 
     @mcp.tool(
         title="Recall memories",
@@ -1198,7 +1206,11 @@ def register_pro(mcp):
         properties: Optional[Dict[str, Any]] = None,
         write_mode: Optional[str] = None,
     ) -> str:
-        """Edit a memory item in place (CORE-CRUD-UPDATE-1). Keeps no history.
+        """Edit a memory item in place (CORE-CRUD-UPDATE-1).
+
+        History (MCP-UPDATE-HISTORY-DESCRIPTION-1): changing ``content`` keeps the earlier text and the
+        new text as versions; an edit of metadata or properties only adds no version. To mark that
+        the old text was replaced, with a reason, use ``memory_supersede``.
 
         To change or reverse a rule saved as a decision, use ``decision_supersede``. To
         replace any other memory, use ``memory_supersede`` so the old version is retained.
@@ -1575,6 +1587,7 @@ def register_pro(mcp):
         """Search memories by exact metadata key-value match."""
         refuse_scoped_options(business_scope, valid_at)
         backend = get_backend()
+        workspace = target_workspace(backend)
         results = backend.search_by_metadata(
             metadata_key,
             metadata_value,
@@ -1587,7 +1600,9 @@ def register_pro(mcp):
         )
 
         if not results:
-            return f"No memories found with {metadata_key}={metadata_value}"
+            return name_workspace(
+                f"No memories found with {metadata_key}={metadata_value}", workspace
+            )
 
         output = [
             f"Found {len(results)} memories with {metadata_key}={metadata_value}:\n"
@@ -1608,7 +1623,7 @@ def register_pro(mcp):
                 f"- [{item_id}] ({mtype}){marker}{supersession_label(item)}: {preview}"
             )
 
-        return "\n".join(output)
+        return name_workspace("\n".join(output), workspace)
 
 
 # ---------------------------------------------------------------------------
