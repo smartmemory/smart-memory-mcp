@@ -91,14 +91,15 @@ def test_capabilities_filter_listings_and_reject_unsupported_calls(
 def test_advertised_document_tool_executes(
     monkeypatch, backend_class, status, chunk_ids
 ):
-    backend = backend_class.__new__(backend_class)
     result = {"document_id": "doc1", "chunk_ids": chunk_ids, "status": status}
     if backend_class is LocalBackend:
+        backend = backend_class.__new__(backend_class)
         backend._mem = Mock(spec=["ingest_document"])
         backend._mem.ingest_document.return_value = result
     else:
-        # Save tools name their workspace before the call (MCP-TOOL-WORDING-1), which reads the session.
-        backend._session = {"_bootstrapped": True, "access_token": "", "team_id": "ws1"}
+        # Built through __init__: target_workspace() reads active_workspace_id -> _session (0a53eed, WS-ROUTING-5),
+        # which a __new__-built backend never has.
+        backend = backend_class(api_url="https://api.test", api_key="test", team_id="ws1")
         backend._request = Mock(return_value=result)
     monkeypatch.setattr("smartmemory_mcp.capabilities.get_backend", lambda: backend)
     monkeypatch.setattr(save_tools, "get_backend", lambda: backend)

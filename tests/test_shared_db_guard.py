@@ -98,7 +98,8 @@ def _no_literal_port(port, monkeypatch):
         for p in TESTS.rglob("*.py")
         if p.name not in allowed
         for n, line in enumerate(p.read_text().splitlines(), 1)
-        if re.search(rf"\b{port}\b", line)
+        # a comment line may name the port (it is prose, not a dial); only code lines are held to the rule
+        if not line.lstrip().startswith("#") and re.search(rf"\b{port}\b", line)
     ]
     assert hits == []
 

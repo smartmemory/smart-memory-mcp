@@ -425,12 +425,13 @@ STRUCTURED_TOOL_ROWS = [
         "test-id-1",
         "Structured item saved. Schema: test_schema. Item ID: test-id-1",
     ),
-    ("receipt", receipt(), "test_item", "Structured item: test_item (stored)"),
+    ("receipt", receipt(), "test_item", "Structured item: test_item (stored)" + save_tools._STORED_NOTE),
     (
         "receipt wire",
         receipt().to_dict(),
         "test_item",
-        "Structured item: test_item (stored)",
+        # the stored-note was added on purpose in f075ca2 (INGEST-BG-MCP-1)
+        "Structured item: test_item (stored)" + save_tools._STORED_NOTE,
     ),
 ]
 

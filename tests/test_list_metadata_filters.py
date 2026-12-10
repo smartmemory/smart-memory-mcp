@@ -166,27 +166,47 @@ def test_local_search_by_metadata_uses_public_facade() -> None:
     assert backend._mem.metadata_calls == ({"tier": "pro"}, 10, {})
 
 
-def test_local_list_memories_paginates_and_filters() -> None:
-    hits = [
-        {
-            "item_id": str(n),
-            "content": "c",
-            "metadata": {"tier": "pro" if n % 2 == 0 else "free"},
-        }
-        for n in range(10)
-    ]
-    backend = _local(hits)
+def test_local_list_memories_paginates_and_filters(tmp_path, monkeypatch) -> None:
+    """On a real Lite store: LocalBackend pages core's frozen gated walk (LOCAL-FROZEN-PAGE-1, df1da6c, efcdc4e), so the
+    stub core of the other rows here is not enough; a fake without ``read_gated_roots_page`` cannot serve the list."""
+    from smartmemory.save.read_port import InMemoryPendingStore
+    from smartmemory.tools.factory import create_lite_memory
+    from smartmemory_app import storage
 
-    unfiltered = backend.list_memories(limit=3, offset=0)
-    assert [i["item_id"] for i in unfiltered] == ["0", "1", "2"]
+    from ._legacy_seed import legacy_rows
 
-    offset_page = backend.list_memories(limit=2, offset=3)
-    assert [i["item_id"] for i in offset_page] == ["3", "4"]
+    mem = create_lite_memory(data_dir=str(tmp_path), spawn_worker=False)
+    try:
+        mem.bind_pending_reads(InMemoryPendingStore(), workspace_hidden=False)
+        monkeypatch.setattr(storage, "get_memory", lambda *a, **k: mem)
+        with legacy_rows(mem):
+            for n in range(10):
+                mem._graph.backend.add_node(
+                    f"test_lm_{n}",
+                    {
+                        "content": "c",
+                        "origin": "user:test",
+                        "created_at": "2026-01-01T00:00:00+00:00",
+                        "metadata": {"tier": "pro" if n % 2 == 0 else "free"},
+                    },
+                    memory_type="semantic",
+                )
+        backend = object.__new__(LocalBackend)
+        backend._mem = mem
 
-    filtered = backend.list_memories(
-        limit=10, offset=0, metadata_key="tier", metadata_value="pro"
-    )
-    assert [i["item_id"] for i in filtered] == ["0", "2", "4", "6", "8"]
+        ids = lambda rows: [i["item_id"] for i in rows]  # noqa: E731
+        everything = ids(backend.list_memories(limit=10, offset=0))
+        assert sorted(everything) == sorted(f"test_lm_{n}" for n in range(10))
+
+        assert ids(backend.list_memories(limit=3, offset=0)) == everything[:3]
+        assert ids(backend.list_memories(limit=2, offset=3)) == everything[3:5]
+
+        filtered = ids(
+            backend.list_memories(limit=10, offset=0, metadata_key="tier", metadata_value="pro")
+        )
+        assert sorted(filtered) == [f"test_lm_{n}" for n in (0, 2, 4, 6, 8)]
+    finally:
+        mem.close()
 
 
 def test_local_list_memories_rejects_half_a_filter() -> None:

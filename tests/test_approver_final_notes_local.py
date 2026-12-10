@@ -112,7 +112,7 @@ def test_note7_lite_with_no_setting(lite):
     assert "Only a person can approve reviews" in out, out
     assert (
         "actor='human:" in out
-        and f"smartmemory --data-dir {data_dir} review-settings --approval anyone"
+        and f"smartmemory-core --data-dir {data_dir} review-settings --approval anyone"
         in out
     ), out
     assert _open(sm, first)
@@ -127,7 +127,7 @@ def test_note7_lite_with_no_setting(lite):
     out = w["review_approval_set"]("anyone")
     assert (
         out.startswith("Refused")
-        and f"smartmemory --data-dir {data_dir} review-settings --approval anyone"
+        and f"smartmemory-core --data-dir {data_dir} review-settings --approval anyone"
         in out
     ), out
     assert json.loads(w["review_approval_get"]())["policy"] == "person_only"

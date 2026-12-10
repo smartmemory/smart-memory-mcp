@@ -67,7 +67,6 @@ def test_collection_failure_retains_generation(tmp_path, monkeypatch, surface, f
                         server_patch.setattr(builtins, "__import__", original_import)
                         return client.request(method, url, **kwargs)
 
-                monkeypatch.setattr(builtins, "__import__", block_core)
                 monkeypatch.setattr(httpx, "request", request)
                 backend = RemoteBackend(
                     api_url="http://testserver",
@@ -78,7 +77,11 @@ def test_collection_failure_retains_generation(tmp_path, monkeypatch, surface, f
                 monkeypatch.setattr(common, "_backend", backend)
 
                 def invoke():
-                    return _tool()(str(root), "test_ingest_collection")
+                    # The no-core block covers the MCP tool call only. The read-backs below go through core
+                    # (core's own function-local imports, e.g. sqlite.py get_all_edges, must not hit the block).
+                    with monkeypatch.context() as blocked:
+                        blocked.setattr(builtins, "__import__", block_core)
+                        return _tool()(str(root), "test_ingest_collection")
             elif surface == "mcp_core":
                 backend = LocalBackend()
                 backend._mem = memory

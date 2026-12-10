@@ -66,8 +66,15 @@ def test_restore_tool_undoes_the_retirement_and_keeps_the_replacement(
     out = restore(old_id, "the Friday rule is an exception")
 
     assert out.startswith(f"Decision restored: {old_id}") and new_id in out
-    assert local._mem.get_decision(old_id).status == "active"
-    assert local._mem.get_decision(new_id).status == "active"
+    # The workspace default is `restore.replacement = retire` (BUG-RESTORE-LEAVES-REPLACEMENT-CURRENT-1, OWNER 2026-11-24
+    # "3 default, retire replacement"): the restore makes one NEW decision with the restored content that replaces the
+    # replacement. The restored record is not rewritten (history is never rewritten): it stays superseded.
+    head_id = local._mem.get_decision(new_id).superseded_by
+    head = local._mem.get_decision(head_id)
+    assert head_id not in (old_id, new_id)
+    assert head.status == "active" and head.content == "Saturday closing time is 6pm"
+    assert local._mem.get_decision(old_id).status == "superseded"
+    assert local._mem.get_decision(new_id).status == "superseded"
 
 
 def test_restore_tool_refusals_render_the_code_and_write_nothing(local, monkeypatch):

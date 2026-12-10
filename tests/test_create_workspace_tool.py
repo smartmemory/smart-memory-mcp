@@ -54,7 +54,11 @@ def test_stdio_create_posts_no_team_and_keeps_the_session(monkeypatch):
         (
             "POST",
             "http://stdio-create.test/memory/workspaces",
-            {"Authorization": "Bearer test-key", "Content-Type": "application/json"},
+            {
+                "Authorization": "Bearer test-key",
+                "Content-Type": "application/json",
+                "X-SM-Client": "mcp:stdio",  # on purpose since 0a53eed (WS-ROUTING-5)
+            },
             {"name": "Scratch"},
         )
     ]
