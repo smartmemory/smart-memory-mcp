@@ -31,6 +31,7 @@ from smartmemory.tools.factory import create_lite_memory
 
 from smartmemory_app import storage
 from smartmemory_mcp.backends.local import LocalBackend
+from ._legacy_seed import legacy_rows
 from smartmemory_mcp.tools import (
     code_tools,
     dev_tools,
@@ -58,6 +59,8 @@ NOISE = (
     ("smartmemory.redis_gate", "activation boost disabled"),
     ("smartmemory.redis_gate", "retrieval tracking disabled"),
     ("smartmemory.search.read_runner_adapter", "switch sm2_read_runner_default OFF"),
+    # core warns once per process why the Lite store keeps its own search path (bdfd30f8e), the same environment notice
+    ("smartmemory.search.read_runner_adapter", "read runner not used ("),
     (
         "smartmemory.memory.pipeline.stages.search",
         "SmartGraph returned no usable candidates",
@@ -153,20 +156,21 @@ def world(tmp_path, monkeypatch):
 
 def seed(mem, memory_type, visible, count=6, origin="user:test", extra=None):
     """``count`` rows of one memory type, matching "atlas budget". Only the indexes in ``visible`` are not retired."""
-    for n in range(count):
-        mem._graph.backend.add_node(
-            f"test_u521_{memory_type}_{n}",
-            {
-                "content": f"atlas budget note {n}",
-                "origin": origin,
-                "retired": n not in visible,
-                "created_at": "2026-01-01T00:00:00+00:00",
-                **TYPE_META[memory_type],
-                "metadata": dict(TYPE_META[memory_type]),
-                **(extra or {}),
-            },
-            memory_type=memory_type,
-        )
+    with legacy_rows(mem):
+        for n in range(count):
+            mem._graph.backend.add_node(
+                f"test_u521_{memory_type}_{n}",
+                {
+                    "content": f"atlas budget note {n}",
+                    "origin": origin,
+                    "retired": n not in visible,
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                    **TYPE_META[memory_type],
+                    "metadata": dict(TYPE_META[memory_type]),
+                    **(extra or {}),
+                },
+                memory_type=memory_type,
+            )
 
 
 def shown(text):
@@ -237,7 +241,7 @@ def test_f1_partial_empty_search_is_not_no_results_found(world, caplog):
     assert on.startswith(
         "No visible results in the part core examined. " + PARTIAL_PHRASE
     )
-    assert "read_gate_scan_budget_spent" in on and on.endswith(NO_VISIBLE + ".")
+    assert "read_gate_scan_budget_spent" in on and on.split("\nWorkspace: ")[0].endswith(NO_VISIBLE + ".")
     assert answer_log(caplog) == [gate_warning("local search")]
 
 
@@ -351,17 +355,18 @@ def seed_capped(mem, eligible):
     """Review r2 F1: 201 visible rows newest first, the newest 200 below the recall confidence floor except the indexes
     in ``eligible``; the oldest row (index 200) is eligible but past the 200-row bound."""
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    for n in range(201):
-        mem._graph.backend.add_node(
-            f"test_cap_{n:03d}",
-            {
-                "content": f"atlas budget {n}",
-                "origin": "user:test",
-                "created_at": (base + timedelta(seconds=200 - n)).isoformat(),
-                "confidence": 1.0 if n == 200 or n in eligible else 0.01,
-            },
-            memory_type="semantic",
-        )
+    with legacy_rows(mem):
+        for n in range(201):
+            mem._graph.backend.add_node(
+                f"test_cap_{n:03d}",
+                {
+                    "content": f"atlas budget {n}",
+                    "origin": "user:test",
+                    "created_at": (base + timedelta(seconds=200 - n)).isoformat(),
+                    "confidence": 1.0 if n == 200 or n in eligible else 0.01,
+                },
+                memory_type="semantic",
+            )
 
 
 # (case, newest rows made eligible, gate on, the answer's exact text or the ids it must name, partial phrase expected)
@@ -594,16 +599,17 @@ def test_memory_list_logs_a_refusal_once_and_off_is_the_base(
 
 
 def seed_many(mem, count):
-    for n in range(count):
-        mem._graph.backend.add_node(
-            f"test_u521_many_{n:03d}",
-            {
-                "content": f"atlas many {n}",
-                "origin": "user:test",
-                "created_at": "2026-01-01T00:00:00+00:00",
-            },
-            memory_type="semantic",
-        )
+    with legacy_rows(mem):
+        for n in range(count):
+            mem._graph.backend.add_node(
+                f"test_u521_many_{n:03d}",
+                {
+                    "content": f"atlas many {n}",
+                    "origin": "user:test",
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                },
+                memory_type="semantic",
+            )
 
 
 def test_list_memories_pages_the_whole_real_store_with_no_window_and_no_fetch_bound(
@@ -652,15 +658,16 @@ def test_r11a_a_hidden_row_and_an_absent_row_give_the_same_page(world, caplog):
 
 
 def _write_new_row(world, _expected):
-    world.mem._graph.backend.add_node(
-        "test_u521_semantic_new",
-        {
-            "content": "atlas budget new",
-            "origin": "user:test",
-            "created_at": "2026-01-01T00:00:00+00:00",
-        },
-        memory_type="semantic",
-    )
+    with legacy_rows(world.mem):
+        world.mem._graph.backend.add_node(
+            "test_u521_semantic_new",
+            {
+                "content": "atlas budget new",
+                "origin": "user:test",
+                "created_at": "2026-01-01T00:00:00+00:00",
+            },
+            memory_type="semantic",
+        )
 
 
 def _delete_member(world, expected):
