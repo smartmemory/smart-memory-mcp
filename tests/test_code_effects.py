@@ -57,13 +57,10 @@ def sqlite_backend():
 
 
 @pytest.mark.parametrize("repo", ["test_fx_repo", "仓库-é"])
-def test_hosted_effects_scoped_http_sqlite(
-    tmp_path, monkeypatch, caplog, repo, sqlite_backend
-):
+def test_hosted_effects_scoped_http_sqlite(tmp_path, monkeypatch, caplog, repo):
     from memory_service.api.routes import crud
-    from service_common.repositories.scopes import RequestScope
-    from service_common.security.scope_provider import MemoryScopeProvider
     from service_common.security.secure_smart_memory import SecureSmartMemory
+    from service_common.testing.scope_doubles import bind_facade, hosted_scope_provider
 
     root = tmp_path / "test_fx_repo"
     root.mkdir()
@@ -71,7 +68,14 @@ def test_hosted_effects_scoped_http_sqlite(
     output = scan_effects(root, repo)
     record = snapshot_record(output)
     key = record["effects_key"]
-    backend = sqlite_backend
+    # The hosted listing walks core's gated frozen read (`read_gated_roots_page`, since efcdc4e), which a stub facade
+    # does not have: the facade wraps a real Lite core and the evidence rows are seeded under its legacy-row doorway.
+    from smartmemory.tools.factory import create_lite_memory
+
+    from ._legacy_seed import legacy_rows
+
+    core = create_lite_memory(data_dir=str(tmp_path / "test_fx_store"), spawn_worker=False)
+    backend = core._graph.backend
     from smartmemory.memory.ingestion.handlers.generic_record import (
         GenericRecordHandler,
     )
@@ -93,25 +97,27 @@ def test_hosted_effects_scoped_http_sqlite(
         item.metadata["workspace_id"] = workspace
         assert "metadata" not in item.metadata
         assert item.metadata["effects_key"] == key
-        backend.add_node(
-            iid, MemoryItemSerializer.to_storage(item), memory_type="fa_snapshot"
-        )
-    scope = MemoryScopeProvider(
-        user=None,
-        request_scope=RequestScope(
-            workspace_id="test_fx_own",
-            user_id="test_fx_user",
-            tenant_id="test_fx_tenant",
-            team_id="test_fx_own",
-        ),
+        props = MemoryItemSerializer.to_storage(item)
+        # the scoped read gate reads the row's ownership stamps, not only the metadata copy
+        props.update(tenant_id="test_fx_tenant", workspace_id=workspace, user_id="test_fx_user")
+        with legacy_rows(core):
+            backend.add_node(iid, props, memory_type="fa_snapshot")
+    # common's sanctioned test seam: the production provider with its workspace row present (the hosted read refuses
+    # a workspace whose state it cannot read).
+    scope = hosted_scope_provider(
+        workspace_id="test_fx_own",
+        tenant_id="test_fx_tenant",
+        user_id="test_fx_user",
+        team_id="test_fx_own",
     )
     # This is the existing retrieval-only SQLite seam. Service startup rejects
     # single-tenant Lite. Actual scope/filter/list/codec/SQLite calls remain real.
     secure = SecureSmartMemory.__new__(SecureSmartMemory)
     secure.scope_provider = scope
-    secure._smart_memory = SimpleNamespace(
-        _graph=SmartGraph(backend=backend, enable_caching=False)
-    )
+    secure._smart_memory = core
+    # common's bound-scope check (aeaa7d46, 2026-10-13) refuses a facade whose core is bound to another provider; the
+    # sanctioned test seam binds the core and its graph backend to this facade's provider.
+    bind_facade(secure)
     monkeypatch.setattr(crud, "create_secure_smart_memory", lambda s: secure)
     app = FastAPI()
     app.include_router(crud.router, prefix="/memory")
@@ -153,7 +159,7 @@ def test_hosted_effects_scoped_http_sqlite(
                 ).hexdigest()
             )
     finally:
-        backend.close()
+        core.close()
 
 
 def test_local_unavailable_import_warns_in_standalone_process(tmp_path):
