@@ -24,7 +24,7 @@ from smartmemory_mcp.backends.interface import (
 )
 from .as_of import with_as_of
 from .decision_effects import counts_summary, write_reply
-from .decision_replies import activation_text, contradiction_lines
+from .decision_replies import activation_text, contradiction_lines, readable_requirements
 from .decision_attribution import with_attribution, with_history_attribution
 from .common import (
     checked_as_of,
@@ -338,8 +338,8 @@ def _decision_text(decision: Any, as_of: Optional[str] = None) -> str:
             lines.append(f"{label}{f' on {when}' if _present(when) else ''}: {reason}")
     if beliefs:
         lines.append("Evidence: " + " ".join(beliefs))
-    reqs = _field(decision, "pending_requirements")
-    if _present(reqs):
+    reqs = readable_requirements(_field(decision, "pending_requirements"))  # never an unreadable one (port r1 M2)
+    if reqs:
         lines.append("Requirements:")
         lines.extend(_requirement_line(r) for r in reqs)
     for name, label in (
@@ -450,6 +450,22 @@ def _choice_reply(decision: Dict[str, Any]) -> Optional[str]:
             f"from {decision.get('scope_go_lives')}. The old rule stays in force until then."
         )
     return None
+
+
+def _alternative_readback(backend: Any, alternative_id: str) -> str:
+    """RETRACT-ALT-READBACK: one ordinary read of the decision kept instead; absent and unreadable read the same.
+
+    The boundary covers reading AND rendering (review r1 M1): the retraction is already done, so no readback fault
+    may hide it or turn it into a tool error."""
+    try:
+        alt = withheld_view(backend.decision_get(alternative_id))  # the one withheld boundary, as decision_get
+        if not alt:
+            return f"Alternative {alternative_id} not found"
+        return _decision_text(alt)
+    except Exception as read_error:
+        # Port review r1 M3: a fixed message and the exception type only; never the caller's id or the error text.
+        logger.error("Retract readback failed (%s)", type(read_error).__name__)
+        return f"The alternative {alternative_id} could not be read back."
 
 
 def register(mcp):
@@ -618,6 +634,8 @@ def register(mcp):
         Exact activated site entries take precedence, otherwise use sponsor fallback.
         Omitted valid_at is resolved once at request start. as_of is independent
         transaction-time history.
+
+        This only reads, so it is the safe way to see which requirements of a pending decision are still open.
 
         ``as_of`` returns the decision as it stood then, its status
         from the supersession chain and version history; "not found" if it did not
@@ -849,14 +867,20 @@ def register(mcp):
         ),
     )
     @graceful
-    def decision_retract(decision_id: str, reason: str) -> ToolResult:
-        """Retract a decision, marking it as no longer valid."""
+    def decision_retract(decision_id: str, reason: str, alternative_id: Optional[str] = None) -> ToolResult:
+        """Retract a decision, marking it as no longer valid.
+
+        ``alternative_id`` (optional): the decision to keep instead. It is only read, never changed; the reply
+        shows its statement and status when you can read it, so you can confirm the right one remains."""
         try:
             backend = get_backend()
             result = backend.decision_retract(decision_id, reason=reason)
             if result is None:
                 return ToolResult(content=f"Decision not found: {decision_id}")
-            return write_reply(f"Decision retracted: {decision_id}", backend, decision_id)
+            text = f"Decision retracted: {decision_id}"
+            if alternative_id is not None:
+                text += "\n" + _alternative_readback(backend, alternative_id)
+            return write_reply(text, backend, decision_id)
         except Exception as e:
             logger.error(f"Failed to retract decision: {e}", exc_info=True)
             raise
@@ -905,7 +929,13 @@ def register(mcp):
     )
     @graceful
     def decision_reinforce(decision_id: str, evidence_id: str) -> str:
-        """Record supporting evidence for a decision."""
+        """Record supporting evidence for a decision; its status is unchanged and its confidence rises (up to 1).
+
+        ``evidence_id`` is the id of a memory you have already stored, not the decision id and not free text:
+        save the evidence first with ``memory_save`` (the ``Item ID`` it returns) or take an id from
+        ``memory_search``, then pass it here. For a stored ``ev:`` receipt use ``decision_link_evidence``,
+        which keeps confidence as it is.
+        """
         try:
             backend = get_backend()
             result = backend.decision_reinforce(decision_id, evidence_id)
@@ -996,7 +1026,12 @@ def register(mcp):
     )
     @graceful
     def decision_contradict(decision_id: str, evidence_id: str) -> str:
-        """Record contradicting evidence against a decision."""
+        """Record contradicting evidence against a decision; its status is unchanged and its confidence falls (not below 0).
+
+        ``evidence_id`` is the id of a memory you have already stored, not the decision id and not free text:
+        save the evidence first with ``memory_save`` (the ``Item ID`` it returns) or take an id from
+        ``memory_search``, then pass it here. To end the decision use ``decision_retract``.
+        """
         try:
             backend = get_backend()
             result = backend.decision_contradict(decision_id, evidence_id)
@@ -1205,7 +1240,10 @@ def register(mcp):
     ) -> str:
         """Create a pending decision (GTM Acceptance Case) with unresolved requirements.
 
-        requirements: list of {description, requirement_type, query_hint?}. The
+        requirements: list of {description, requirement_type, query_hint?}. requirement_type is a free label:
+        common values are ``evidence``, ``confirmation`` and ``data`` (``evidence`` when left out), and GTM
+        acceptance cases use ``capability``, ``uat`` and ``proof``; keep the caller's label. Example:
+        ``[{"description": "Wall-load check", "requirement_type": "evidence"}]``. The
         server assigns each requirement_id (req_<uuid8>); use those with
         decision_resolve_requirement.
         """
@@ -1245,7 +1283,13 @@ def register(mcp):
     def decision_resolve_requirement(
         decision_id: str, requirement_id: str, memory_id: str
     ) -> str:
-        """Mark a requirement on a pending decision resolved by a memory item."""
+        """Mark a requirement on a pending decision resolved by a memory item.
+
+        ``requirement_id`` is the ``req_...`` id from ``decision_create_pending``'s reply. ``memory_id`` is the
+        stored memory that shows the requirement met: save it first with ``memory_save`` and pass the ``Item ID``
+        it returns. This does not activate the decision; call ``decision_try_activate`` afterwards
+        only if the caller asks to activate (activation also sets confidence to 0.8).
+        """
         try:
             backend = get_backend()
             ok = backend.decision_resolve_requirement(
@@ -1271,10 +1315,15 @@ def register(mcp):
     )
     @graceful
     def decision_try_activate(decision_id: str) -> str:
-        """Activate a pending decision if all requirements are resolved (no-op otherwise)."""
+        """Activate a pending decision if all requirements are resolved (no-op otherwise).
+
+        This changes the decision's state when it can. To only look at what still blocks it, use
+        ``decision_get`` (its Requirements lines show each one open or done when the read reports it;
+        a line with no open/done marker means that status is unknown); nothing changes then.
+        """
         try:
             backend = get_backend()
-            return activation_text(decision_id, backend.decision_try_activate(decision_id))
+            return activation_text(decision_id, backend.decision_try_activate(decision_id), read=backend.decision_get)
         except Exception as e:
             logger.error(f"Failed to activate pending decision: {e}", exc_info=True)
             raise
