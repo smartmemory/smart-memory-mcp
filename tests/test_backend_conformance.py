@@ -97,6 +97,8 @@ def test_advertised_document_tool_executes(
         backend._mem = Mock(spec=["ingest_document"])
         backend._mem.ingest_document.return_value = result
     else:
+        # Save tools name their workspace before the call (MCP-TOOL-WORDING-1), which reads the session.
+        backend._session = {"_bootstrapped": True, "access_token": "", "team_id": "ws1"}
         backend._request = Mock(return_value=result)
     monkeypatch.setattr("smartmemory_mcp.capabilities.get_backend", lambda: backend)
     monkeypatch.setattr(save_tools, "get_backend", lambda: backend)
