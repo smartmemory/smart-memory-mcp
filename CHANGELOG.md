@@ -1,3 +1,8 @@
+## Unreleased - BUG-MCP-SAVE-EXISTING-DOC-STATUS-1: re-saving an ingested document reads as already stored (2026-12-10)
+
+- Core answers a re-ingest with `{"status": "existing", "chunk_ids": []}`; `_DEDUP_DOCUMENT_STATUSES` lacked `"existing"`, so BUG-MCP-SAVE-HONEST-STATUS-1 turned it into "Document save stored nothing (0 chunks)". It is now a saved no-op like `duplicate`, `unchanged` and `exists` (reply: `Document processed. ID: <id>, chunks: 0, status: existing`). A 0-chunk save with any other status is still `failed`.
+- Tests: `tests/test_save_existing_document_status.py` (notes N1-N3, real Lite store). `tests/test_backend_conformance.py` Remote fixture now sets the session the workspace line reads (stale since MCP-TOOL-WORDING-1).
+
 ## Unreleased - BUG-MCP-DECISION-REPLIES-PORT-1: the three decision reply fixes, on today's code (2026-12-10)
 
 - Ports BUG-MCP-ACTIVATE-REPLY-1, BUG-MCP-RETRACT-ALT-READBACK-1 and BUG-MCP-DECISION-TOOL-GUIDANCE-1 (entries below, reviewed on an older base, never landed) onto main. The activation answer now lives in `tools/decision_replies.py` `activation_text(decision_id, activated, read=...)`: on a no it reads the decision once and says not found (`Decision not found: <id>`, main's wording, also for a local backend that answers False for an unknown id), already active, or still pending naming the open requirements the caller may read. `decision_retract` keeps main's `write_reply` (structured effect counts) and adds the optional `alternative_id` readback line.

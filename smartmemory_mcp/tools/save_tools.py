@@ -163,7 +163,7 @@ def _wait_kwargs(backend: Any, wait: Optional[str], *, raw: bool) -> Dict[str, A
 
 
 #: A document the service already holds adds no new chunks and is still a fine save.
-_DEDUP_DOCUMENT_STATUSES = frozenset({"duplicate", "unchanged", "exists"})
+_DEDUP_DOCUMENT_STATUSES = frozenset({"duplicate", "unchanged", "exists", "existing"})
 
 
 def _nothing_stored(noun: str, fields: Dict[str, Any], extra: Dict[str, Any]) -> ToolResult:
