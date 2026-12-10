@@ -895,7 +895,10 @@ class RemoteBackend(BackendCapabilities):
             body["metadata"] = (
                 metadata if isinstance(metadata, dict) else json.loads(metadata)
             )
-        if kwargs.get("use_pipeline"):
+        # A raw (pending) save is stored as written: say so, never lean on the service default (True).
+        if memory_type == "pending" or kwargs.get("use_pipeline") is False:
+            body["use_pipeline"] = False
+        elif kwargs.get("use_pipeline"):
             body["use_pipeline"] = True
         if (wait := save_wait(kwargs)) is not None:
             body["wait"] = wait

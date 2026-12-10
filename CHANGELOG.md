@@ -1,3 +1,9 @@
+## Unreleased - BUG-MCP-SAVE-HONEST-STATUS-1: saves report what really happened (2026-12-10)
+
+- Hosted `add_with_receipt` sends `use_pipeline: false` for a `pending` (raw) save, so the service default (extraction on) never runs on a raw note. Other types still leave the choice to the service. `procedure_tools` keeps its own body (it also sends `embed: false`).
+- A conversation or document save that stored 0 chunks reports `failed` with a reason naming "0 chunks", not `saved`. The four statuses are unchanged.
+- Tests: `tests/test_save_honest_status.py`.
+
 ## Unreleased - SITE-RULES-ON-DATE-1: the route table and path guard know `GET /memory/decisions/site-rules` (2026-12-09)
 
 - `tests/fixtures/service_route_table.json` regenerated from the service branch `feat/site-rules-on-date-1` (`--write-route-table`). It adds the new site-rules route and also routes service main had landed since the last refresh (`/memory/approval-rules` and its pending approve/reject, `/memory/audit/events` and `/export`, `/memory/status/{run_id}`).
