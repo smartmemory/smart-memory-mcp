@@ -458,7 +458,7 @@ def _alternative_readback(backend: Any, alternative_id: str) -> str:
     The boundary covers reading AND rendering (review r1 M1): the retraction is already done, so no readback fault
     may hide it or turn it into a tool error."""
     try:
-        alt = backend.decision_get(alternative_id)
+        alt = withheld_view(backend.decision_get(alternative_id))  # the one withheld boundary, as decision_get
         if not alt:
             return f"Alternative {alternative_id} not found"
         return _decision_text(alt)

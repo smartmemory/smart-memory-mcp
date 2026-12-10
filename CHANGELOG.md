@@ -1,3 +1,8 @@
+## Unreleased - BUG-MCP-DECISION-REPLIES-PORT-1: the three decision reply fixes, on today's code (2026-12-10)
+
+- Ports BUG-MCP-ACTIVATE-REPLY-1, BUG-MCP-RETRACT-ALT-READBACK-1 and BUG-MCP-DECISION-TOOL-GUIDANCE-1 (entries below, reviewed on an older base, never landed) onto main. The activation answer now lives in `tools/decision_replies.py` `activation_text(decision_id, activated, read=...)`: on a no it reads the decision once and says not found (`Decision not found: <id>`, main's wording, also for a local backend that answers False for an unknown id), already active, or still pending naming the open requirements the caller may read. `decision_retract` keeps main's `write_reply` (structured effect counts) and adds the optional `alternative_id` readback line.
+- Both readbacks pass the one withheld boundary (`common.withheld_view`, BUG-MCP-WITHHELD-STATE-1, which landed after the original reviews): a withheld decision shows no text, state or requirement. Tests: `tests/test_decision_replies_withheld.py` (fails without the boundary); the carried tests read the `ToolResult` text; the catalog size pin is main's 123.
+
 ## Unreleased - MCP-TOOL-WORDING-1: search names its workspace, update tells the truth about versions, tidier transcript replies (2026-12-10)
 
 - `memory_search` (empty, catalog, full and `cite` replies) and `memory_search_by_metadata` name the workspace searched ("Workspace: <name>", a `workspace` field on structured replies), read before the call like the write tools. `memory_recall`, `memory_list` and `memory_search_advanced` are unchanged here: recall has several structured return shapes of its own, list is a paging read, and advanced search is local-only.

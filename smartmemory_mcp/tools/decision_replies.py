@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
+from .common import withheld_view
+
 
 def _get(obj: Any, name: str) -> Any:
     return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
@@ -32,7 +34,8 @@ def activation_text(
     if read is None:
         return old
     try:
-        decision = read(decision_id)
+        # The one withheld boundary (common.withheld_view): a withheld record keeps ids only, no status or text.
+        decision = withheld_view(read(decision_id))
     except Exception:
         return old
     if not decision:
