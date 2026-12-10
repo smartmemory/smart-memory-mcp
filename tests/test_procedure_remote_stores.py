@@ -41,7 +41,7 @@ def remote_tools(tmp_path, monkeypatch):
     prefix = "test_sm_procedure_" + uuid4().hex
     graph_name = prefix + "_graph"
     # The runner's sidecars are named hosts (MONGODB_HOST, FALKORDB_HOST); the Mac uses
-    # loopback throwaway servers. The conftest socket guard still refuses 9010/9012/9013.
+    # loopback throwaway servers. The conftest socket guard still refuses the shared stores' ports.
     mongo_host = os.environ.get("MONGODB_HOST") or "127.0.0.1"
     mongo_port = int(
         os.environ.get("SMARTMEMORY_PROCEDURE_TEST_MONGO_PORT")

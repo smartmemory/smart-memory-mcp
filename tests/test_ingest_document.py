@@ -89,6 +89,7 @@ def test_remote_ingest_document(monkeypatch, status, chunk_ids, options):
             "Authorization": "Bearer test",
             "Content-Type": "application/json",
             "X-Workspace-Id": "ws1",
+            "X-SM-Client": "mcp:stdio",  # on purpose since 0a53eed (WS-ROUTING-5)
         },
         timeout=300,
         json={

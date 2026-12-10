@@ -15,6 +15,7 @@ backends hand the tool the same ``Decision.to_dict()`` shape, so these assertion
 hold in remote mode too (pinned in test_decision_tools_remote_backend.py).
 """
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from smartmemory.models.decision import Decision
@@ -42,10 +43,19 @@ def _tools():
     return mcp.tools
 
 
-def _local_backend():
-    """A LocalBackend without running its smartmemory-importing __init__."""
+def _local_backend(manager=None, queries=None):
+    """A LocalBackend without running its smartmemory-importing __init__.
+
+    ``decision_get``/``decision_list`` call the core facade (``self._mem.get_decision``, ``get_active_decisions``) since
+    1b9d475 (SM-ASOF-DECISIONS-1), so the stand-in facade hands out what the fake manager/queries would.
+    """
     backend = LocalBackend.__new__(LocalBackend)
-    backend._mem = object()
+    mem = SimpleNamespace()
+    if manager is not None:
+        mem.get_decision = lambda decision_id, **kw: manager(None).get_decision(decision_id)
+    if queries is not None:
+        mem.get_active_decisions = lambda **kw: queries(None).get_active_decisions(**kw)
+    backend._mem = mem
     return backend
 
 
@@ -66,7 +76,7 @@ def _run(tool_name, tools, manager=None, queries=None, **kwargs):
         patches.append(patch("smartmemory.decisions.queries.DecisionQueries", queries))
     started = [p.start() for p in patches]
     try:
-        started[0].return_value = _local_backend()
+        started[0].return_value = _local_backend(manager, queries)
         return tools[tool_name](**kwargs)
     finally:
         for p in patches:
@@ -101,10 +111,10 @@ def test_decision_get_belief_values_match_the_model():
 
     out = _run("decision_get", _tools(), manager=_FakeManager, decision_id="dec_vac")
 
-    payload = eval(out)  # noqa: S307 - decision_get renders a dict repr
-    assert payload["ignorance"] == 1.0
-    assert payload["belief_hold"] == 0.0
-    assert payload["confidence"] == 0.9, "the prior is untouched by the evidence read"
+    # decision_get renders readable lines, not the raw dict repr (c29b07a, DECISION-GET-READABLE, 2026-11-23)
+    assert "ignorance=1.00" in out
+    assert "belief_hold=0.00" in out
+    assert "confidence 0.90" in out, "the prior is untouched by the evidence read"
 
 
 def test_decision_list_marks_an_unevidenced_decision_in_words():

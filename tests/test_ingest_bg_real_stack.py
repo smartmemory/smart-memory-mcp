@@ -9,7 +9,7 @@ then a fresh chat that recalls. The tools are the real ``memory_save`` and ``mem
 
 This file needs a service checkout (``memory_service``, ``service_common``, the root ``conftest.py`` fixtures
 ``base_client`` and ``auth_client``), so it is run copied into the service checkout's ``tests/integration/api/``; in this
-repo's own run it skips. Run (throwaway containers on registered test ports, never 9010/9012/9013/9015)::
+repo's own run it skips. Run (throwaway containers on registered test ports, never the shared stores' ports, see tests/_falkor.py SHARED_PORTS)::
 
     SMARTMEMORY_CORE_CHECKOUT=<core worktree> FALKORDB_PORT=<p1> REDIS_PORT=<p2> CACHE_REDIS_PORT=<p2> \
     MONGODB_PORT=<p4> SMARTMEMORY_EXTRACT_QUEUE_REDIS=pipeline PIPELINE_REDIS_HOST=127.0.0.1 \

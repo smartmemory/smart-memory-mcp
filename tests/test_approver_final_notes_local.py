@@ -112,7 +112,8 @@ def test_note7_lite_with_no_setting(lite):
     assert "Only a person can approve reviews" in out, out
     assert (
         "actor='human:" in out
-        and f"smartmemory --data-dir {data_dir} review-settings --approval anyone"
+        # core's own refusal text names the command core ships (34d9ea890, BUG-LITE first-install edges, 2026-11-18)
+        and f"smartmemory-core --data-dir {data_dir} review-settings --approval anyone"
         in out
     ), out
     assert _open(sm, first)

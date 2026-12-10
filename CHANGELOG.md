@@ -1,7 +1,16 @@
+## Unreleased - MCP-TEST-STALE-SWEEP-2: the stale tests are brought to today's intended behavior (2026-12-10)
+
+- Tests only; no product change. On current main of mcp, core, Lite, common and service: 65 failed and 9 errors before; the remaining reds are one real bug (below), and tests that need env or throwaway stores (README).
+- New `tests/_legacy_seed.py` (`legacy_rows`): fixtures that seed rows with `add_node` run under core's seeding doorway, since core refuses a raw source write with no capability.
+- Pins updated to changes made on purpose: `X-SM-Client: mcp:stdio` on remote calls (0a53eed), the stored note on a structured save (f075ca2), readable `decision_get` lines (c29b07a), restore that keeps history and adds a new current decision (BUG-RESTORE-LEAVES-REPLACEMENT-CURRENT-1), the `Workspace:` footer, core's `smartmemory-core` command text and its one-time "read runner not used" notice.
+- Fixtures repaired: `RemoteBackend` built through `__init__`, decision stubs on the core facade, hosted effects test on common's `hosted_scope_provider` and `bind_facade` over a real Lite core, the no-core import block covers the MCP call only, Lite save facade-off built by declining the installer, the shared-port guard skips comment lines (literal list unchanged).
+- The re-ingest finding (status `existing` reported as stored nothing, since 70a3d32) is fixed by BUG-MCP-SAVE-EXISTING-DOC-STATUS-1 below.
+- README: the suite's real test dependencies.
+
 ## Unreleased - BUG-MCP-SAVE-EXISTING-DOC-STATUS-1: re-saving an ingested document reads as already stored (2026-12-10)
 
 - Core answers a re-ingest with `{"status": "existing", "chunk_ids": []}`; `_DEDUP_DOCUMENT_STATUSES` lacked `"existing"`, so BUG-MCP-SAVE-HONEST-STATUS-1 turned it into "Document save stored nothing (0 chunks)". It is now a saved no-op like `duplicate`, `unchanged` and `exists` (reply: `Document processed. ID: <id>, chunks: 0, status: existing`). A 0-chunk save with any other status is still `failed`.
-- Tests: `tests/test_save_existing_document_status.py` (notes N1-N3, real Lite store). `tests/test_backend_conformance.py` Remote fixture now sets the session the workspace line reads (stale since MCP-TOOL-WORDING-1).
+- Tests: `tests/test_save_existing_document_status.py` (notes N1-N3, real Lite store). `tests/test_backend_conformance.py` Remote fixture fixed (stale since MCP-TOOL-WORDING-1; now built through `__init__` by MCP-TEST-STALE-SWEEP-2).
 
 ## Unreleased - BUG-MCP-DECISION-REPLIES-PORT-1: the three decision reply fixes, on today's code (2026-12-10)
 

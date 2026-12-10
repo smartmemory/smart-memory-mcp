@@ -233,6 +233,7 @@ TIME = "2026-10-11T12:00:00.000000+00:00"
 def local_backend(tmp_path, monkeypatch):
     from smartmemory_app import storage
     from smartmemory_mcp.backends.local import LocalBackend
+    from ._legacy_seed import legacy_rows
 
     mem = create_lite_memory(data_dir=str(tmp_path / "test_u522_mcp"))
     # F3: everything after the memory exists runs inside the try, so a setup failure still closes it.
@@ -245,15 +246,16 @@ def local_backend(tmp_path, monkeypatch):
         store.admit(
             row, LexicalRecord(row.item_id, 1, TEXT, source_sha256(TEXT), SCOPE)
         )
-        mem._graph.backend.add_node(
-            "test_legacy",
-            {
-                "content": "atlas budget stored text",
-                "origin": "user:test",
-                "created_at": TIME,
-            },
-            memory_type="semantic",
-        )
+        with legacy_rows(mem):
+            mem._graph.backend.add_node(
+                "test_legacy",
+                {
+                    "content": "atlas budget stored text",
+                    "origin": "user:test",
+                    "created_at": TIME,
+                },
+                memory_type="semantic",
+            )
         mem.bind_pending_reads(store, workspace_hidden=False)
         monkeypatch.setattr(storage, "get_memory", lambda *a, **k: mem)
         yield LocalBackend()

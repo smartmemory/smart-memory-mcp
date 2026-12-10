@@ -51,7 +51,7 @@ def test_stdio_list_workspaces_refuses_lite_with_main_message(monkeypatch):
     )
 
 
-def test_stdio_list_workspaces_sends_no_sm_client_header(monkeypatch):
+def test_stdio_list_workspaces_sends_the_sm_client_header(monkeypatch):
     seen = []
 
     def request(method, url, **kwargs):
@@ -76,7 +76,8 @@ def test_stdio_list_workspaces_sends_no_sm_client_header(monkeypatch):
             {
                 "Authorization": "Bearer test-key",
                 "Content-Type": "application/json",
+                "X-SM-Client": "mcp:stdio",  # on purpose since 0a53eed (WS-ROUTING-5)
             },
         )
     ]
-    assert all("X-SM-Client" not in headers for _, _, headers in seen)
+    assert all(headers.get("X-SM-Client") == "mcp:stdio" for _, _, headers in seen)

@@ -87,6 +87,10 @@ def test_remote_parser_dependency_arms(tmp_path, monkeypatch, caplog, core_insta
 
     original_import = builtins.__import__
     calls = []
+
+    def call_tool(*args):
+        return _tool()(*args)
+
     if core_installed:
         original_prepare = CodeIndexer.prepare_bundle
 
@@ -113,7 +117,13 @@ def test_remote_parser_dependency_arms(tmp_path, monkeypatch, caplog, core_insta
                 )
             return original_import(name, *args, **kwargs)
 
-        monkeypatch.setattr(builtins, "__import__", block_core)
+        def call_tool(*args):
+            # The no-core block covers the MCP tool call only; the read-backs through core's store must not hit it
+            # (core's own function-local imports, e.g. sqlite.py get_all_edges).
+            with monkeypatch.context() as blocked:
+                blocked.setattr(builtins, "__import__", block_core)
+                return _tool()(*args)
+
     try:
         with TestClient(app) as client:
             # Only transport is redirected. RemoteBackend, parsers and publisher run unchanged.
@@ -132,7 +142,7 @@ def test_remote_parser_dependency_arms(tmp_path, monkeypatch, caplog, core_insta
             )
             remote._session["_bootstrapped"] = True
             monkeypatch.setattr(common, "_backend", remote)
-            output = _tool()(str(root), "test_ingest_remote", "excluded")
+            output = call_tool(str(root), "test_ingest_remote", "excluded")
             assert "successfully" in output, output
             nodes = store.search_nodes_by_type_or_tag("code")
             names = {node["name"] for node in nodes}
@@ -155,7 +165,7 @@ def test_remote_parser_dependency_arms(tmp_path, monkeypatch, caplog, core_insta
                     "helper.py"
                 }
                 (root / "broken.py").write_text("def (broken")
-                failed = _tool()(str(root), "test_ingest_remote", "excluded")
+                failed = call_tool(str(root), "test_ingest_remote", "excluded")
                 assert "broken.py" in failed and "Prior index was not changed" in failed
                 assert len(uploads) == 1
     finally:

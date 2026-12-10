@@ -194,7 +194,14 @@ def test_an_unreachable_wait_is_cores_typed_refusal_and_the_manager_is_untouched
     assert manager.calls == []
 
 
-def test_the_facade_off_is_cores_refusal_and_never_add_or_ingest(memory, caplog):
+def test_the_facade_off_is_cores_refusal_and_never_add_or_ingest(memory, caplog, monkeypatch):
+    # A Lite memory installs its own save manager at its first save (core 7fa434875, 2026-10-29), so "the facade is off"
+    # is reached only by a memory that has none and cannot install one (hosted shape, a foreign manager). Put the
+    # memory in that state: no installed manager, and the Lite installer declines (it returns None for a foreign one).
+    from smartmemory.save import lite_facade
+
+    monkeypatch.setattr(lite_facade, "ensure_manager", lambda mem: None)
+    memory._save_manager = None
     seen = []
     for name in ("add", "ingest", "ingest_structured", "direct_store"):
         original = getattr(memory, name)
@@ -425,12 +432,13 @@ STRUCTURED_TOOL_ROWS = [
         "test-id-1",
         "Structured item saved. Schema: test_schema. Item ID: test-id-1",
     ),
-    ("receipt", receipt(), "test_item", "Structured item: test_item (stored)"),
+    ("receipt", receipt(), "test_item", "Structured item: test_item (stored)" + save_tools._STORED_NOTE),
     (
         "receipt wire",
         receipt().to_dict(),
         "test_item",
-        "Structured item: test_item (stored)",
+        # the stored-note was added on purpose in f075ca2 (INGEST-BG-MCP-1)
+        "Structured item: test_item (stored)" + save_tools._STORED_NOTE,
     ),
 ]
 

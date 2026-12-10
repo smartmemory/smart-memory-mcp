@@ -34,8 +34,30 @@ smartmemory-mcp        # or python -m smartmemory_mcp
 Tests:
 
 ```bash
-pytest tests/ -v
+pytest tests -n 4 -p no:cacheprovider --ignore=tests/integration -q -rfE
 ```
+
+The suite is not stand-alone. It runs against the other SmartMemory repos at their current main, and a few tests need
+a local service or stores. Missing pieces show as reds that are not bugs in this repo:
+
+- **Installed, current:** `smartmemory-core` and the Lite app (`smartmemory_app`) as editable installs at `origin/main`,
+  `smart-memory-client`, `smart-memory-common` (`service_common`), `smart-memory-service` (`memory_service`), `fastapi`,
+  `pymongo`, and `torch` with `sentence-transformers` (optional; the exact-log tests in
+  `test_gated_output_local_clients.py` assume them). A checkout that lags main gives false reds in the gated-output,
+  source-write and hosted-scope tests.
+- **Proxy-free network:** a system HTTP proxy turns the unreachable-API tests into `API error 502`. Run with `NO_PROXY='*'`.
+- **Provider keys neutered:** run under `env -i` so no test calls a model.
+- **Sibling checkouts by directory name:** `test_windows_credential_store.py` puts `<workspace>/smart-memory-mcp` and
+  `<workspace>/smart-memory` on a child process's path, so it passes only from a checkout named `smart-memory-mcp` that
+  sits beside `smart-memory` (not from a `.worktrees/` copy).
+- **Scoped-validity pins:** `test_scoped_validity.py::test_contract_and_fixture_pins` needs `SCOPED_VALIDITY_CONTRACT` and
+  `SCOPED_VALIDITY_FIXTURE`, the paths of `scoped-validity-contract.json` and `scoped-validity-fixtures.json` under
+  `docs/features/SM-SCOPED-VALIDITY-1/` in the docs repo.
+- **Procedure tests** (`test_procedure_remote_stores.py`, `test_procedure_workspace_pin.py`) need a throwaway MongoDB and
+  FalkorDB/Redis on registered test ports (`SMARTMEMORY_PROCEDURE_TEST_MONGO_PORT`, `FALKORDB_HOST`/`FALKORDB_PORT`); the
+  socket guard refuses the shared stores' ports.
+- Tests that seed rows straight into a Lite store use `tests/_legacy_seed.py` (`legacy_rows(mem)`): core refuses a raw
+  source write with no capability.
 
 ## Backend: REST by default, in-process only on opt-in
 
