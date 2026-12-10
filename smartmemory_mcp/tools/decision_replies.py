@@ -8,11 +8,20 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-from .common import withheld_view
+from .common import is_withheld, withheld_view
 
 
 def _get(obj: Any, name: str) -> Any:
     return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+
+
+def readable_requirements(reqs: Any) -> list:
+    """The requirements a reply may name, count or hint at: a requirement the read marks ``visible: False`` or
+    withheld (``common.is_withheld``) is dropped entirely (BUG-MCP-DECISION-REPLIES-PORT-1 review r1 M2).
+    Shared by ``activation_text`` and ``decision_tools._decision_text`` (decision_get and the retract readback)."""
+    if not isinstance(reqs, (list, tuple)):
+        return []
+    return [req for req in reqs if _get(req, "visible") is not False and not is_withheld(req)]
 
 
 def activation_text(
@@ -23,7 +32,8 @@ def activation_text(
 
     BUG-MCP-ACTIVATE-REPLY-1: on False, ``read`` (the backend's ordinary ``decision_get``) words why: not found,
     already active, or still pending naming each open requirement the caller may read. A requirement the read marks
-    ``visible: False`` is never named, counted or hinted at (review r1 M1). No ``read``, a failing read, another
+    ``visible: False`` or withheld is never named, counted or hinted at (review r1 M1). A withheld decision answers
+    with its id only (port review r1 M1). No ``read``, a failing read, another
     status or no nameable open requirement keeps the plain pending line. A staged record is not in the item store,
     so it reads as not found here (telling it apart needs a core signal)."""
     if activated is None:
@@ -40,6 +50,9 @@ def activation_text(
         return old
     if not decision:
         return f"Decision not found: {decision_id}"
+    if is_withheld(decision):
+        # Port review r1 M1: a withheld decision shows its id only: no state, no requirement, no generic pending hint.
+        return f"Decision {decision_id} was not activated"
     status = _get(decision, "status")
     if status == "active":
         return f"Decision {decision_id} is already active"
@@ -47,8 +60,8 @@ def activation_text(
         return old
     names = [
         str(_get(req, "description") or "unnamed requirement")
-        for req in (_get(decision, "pending_requirements") or [])
-        if not _get(req, "resolved") and _get(req, "visible") is not False
+        for req in readable_requirements(_get(decision, "pending_requirements"))
+        if not _get(req, "resolved")
     ]
     if not names:
         return old

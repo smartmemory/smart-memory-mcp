@@ -24,7 +24,7 @@ from smartmemory_mcp.backends.interface import (
 )
 from .as_of import with_as_of
 from .decision_effects import counts_summary, write_reply
-from .decision_replies import activation_text, contradiction_lines
+from .decision_replies import activation_text, contradiction_lines, readable_requirements
 from .decision_attribution import with_attribution, with_history_attribution
 from .common import (
     checked_as_of,
@@ -338,8 +338,8 @@ def _decision_text(decision: Any, as_of: Optional[str] = None) -> str:
             lines.append(f"{label}{f' on {when}' if _present(when) else ''}: {reason}")
     if beliefs:
         lines.append("Evidence: " + " ".join(beliefs))
-    reqs = _field(decision, "pending_requirements")
-    if _present(reqs):
+    reqs = readable_requirements(_field(decision, "pending_requirements"))  # never an unreadable one (port r1 M2)
+    if reqs:
         lines.append("Requirements:")
         lines.extend(_requirement_line(r) for r in reqs)
     for name, label in (
@@ -463,7 +463,8 @@ def _alternative_readback(backend: Any, alternative_id: str) -> str:
             return f"Alternative {alternative_id} not found"
         return _decision_text(alt)
     except Exception as read_error:
-        logger.error(f"Retract readback failed: {read_error}", exc_info=True)
+        # Port review r1 M3: a fixed message and the exception type only; never the caller's id or the error text.
+        logger.error("Retract readback failed (%s)", type(read_error).__name__)
         return f"The alternative {alternative_id} could not be read back."
 
 
