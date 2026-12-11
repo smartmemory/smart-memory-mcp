@@ -44,7 +44,7 @@ def test_v1_workspace_verdict_names_state_coverage_and_window():
     assert backend.calls == [("GET", "/memory/audit/verify", {"item_limit": 100, "item_offset": 0})]
     assert "VERIFIED" in text and "2026-08-29T04:00Z" in text and "100 of 412" in text
     assert "PARTIAL" in text and "not a whole-workspace verdict" in text
-    assert "3 writes landed after the sweep" in text
+    assert "3 item(s) changed after the sweep" in text
 
 
 def test_v2_402_is_a_refusal_naming_memory_explain_never_a_verdict():
@@ -81,3 +81,41 @@ def test_v6_local_workspace_mode_says_the_store_is_absent_and_gives_no_verdict()
     text = _call(FakeLocal({"chain_verified": True}))
     assert "checkpoint store unavailable in local mode" in text
     assert "VERIFIED" not in text and "No verdict" in text
+
+
+def test_m2_null_verdict_with_resolution_errors_says_the_check_could_not_run():
+    flags = {"legacy_prefix_count": 0, "resolution_errors": ["chain verification unavailable (TimeoutError)"]}
+    text = _call(FakeLocal({"chain_verified": None, "status_flags": flags}), item_id="n1")
+    assert "could not run" in text and "TimeoutError" in text and "LEGACY" not in text and "VERIFIED" not in text
+    top = _call(FakeRemote({"mode": "item", "chain_verified": None, "resolution_errors": ["boom"]}), item_id="n1")
+    assert "could not run" in top and "LEGACY" not in top
+    assert "LEGACY" not in _call(FakeLocal({"chain_verified": None}), item_id="n1")
+
+
+def test_m3_verified_item_names_the_unverified_prefix_and_coverage_start():
+    top = {"chain_state": "verified", "chain_verified": True, "legacy_prefix_count": 3, "coverage_start_version": 4}
+    for body in (top, {"chain_verified": True, "status_flags": {"legacy_prefix_count": 3, "coverage_start_version": 4}}):
+        text = _call(FakeLocal(body), item_id="n1")
+        assert "VERIFIED" in text and "3 earlier version(s)" in text and "NOT verified" in text and "version 4" in text
+    assert "earlier version" not in _call(FakeLocal({"chain_verified": True, "legacy_prefix_count": 0}), item_id="n1")
+
+
+def test_m4_workspace_line_labels_survivors_and_names_the_checkpoint_size_and_missing():
+    body = {
+        "mode": "workspace", "state": "verified", "checkpoint": {"leaf_count": 6}, "items_checked": 0, "items_total": 0,
+        "missing_since_checkpoint": list("abcdef"),
+    }
+    text = _call(FakeRemote(body))
+    assert "0 of 0 surviving items" in text and "manifest items" not in text
+    assert "originally covered 6 items" in text and "6 of them are missing" in text and "not full coverage" in text
+
+
+def test_m5_post_sweep_line_counts_changed_items_not_writes():
+    body = {"mode": "workspace", "state": "verified", "unverified_window": {"post_sweep_write_count": 1}}
+    text = _call(FakeRemote(body))
+    assert "1 item(s) changed after the sweep" in text and "writes landed" not in text
+
+
+def test_broken_item_keeps_index_zero_and_reads_nested_flags():
+    text = _call(FakeLocal({"chain_verified": False, "status_flags": {"chain_break_at": 0, "chain_break_reason": "hash"}}), item_id="n1")
+    assert "BROKEN at 0 (hash)" in text

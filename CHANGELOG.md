@@ -2,7 +2,7 @@
 
 - feat: `memory_audit_verify(item_id=None, item_limit=100, item_offset=0)` answers "was anything rewritten?" in words. Remote: `GET /memory/audit/verify` (workspace mode is Enterprise; the gate stays in the service). A 402 comes back as a refusal that names the free `memory_explain` path, a 503 as "no verdict was computed", never as a verdict. A partial page says PARTIAL. Local mode: item mode reads `explain()`; workspace mode says "checkpoint store unavailable in local mode" and gives no verdict.
 - Registered in the free block of `server.py` (the service decides tier). Tests: `tests/test_audit_verify_tool.py`.
-- Known: `tests/test_tier_registration.py` pins tool counts (46 / 86 / 123) and the FREE list; each is one higher with this tool. That file is outside this unit's file list, so it is not edited here (see the unit report).
+- `tests/test_tier_registration.py` is updated for the new free tool (counts 47 / 87 / 124 and the FREE list). Fix r1: an item with a null verdict and resolution errors says the check could not run (not LEGACY); a verified item names its unverified prefix and coverage start; the workspace line says surviving items and names the checkpoint's original size and the missing count; the post-sweep line counts changed items, not writes.
 
 ## Unreleased - MCP-TEST-STALE-SWEEP-2: the stale tests are brought to today's intended behavior (2026-12-10)
 

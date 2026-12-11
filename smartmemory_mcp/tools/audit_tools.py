@@ -31,18 +31,49 @@ LOCAL_NO_STORE = (
 
 
 # 1. Words for one item ------------------------------------------------------------------------------------------------
+def _field(body: dict[str, Any], key: str) -> Any:
+    """A field from the top level, else from the nested `status_flags` (local explain keeps it there)."""
+    if body.get(key) is not None:
+        return body[key]
+    flags = body.get("status_flags")
+    return flags.get(key) if isinstance(flags, dict) else None
+
+
+def _count(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def _item_words(body: dict[str, Any], item_id: str) -> str:
-    state = body.get("chain_state")
+    state = _field(body, "chain_state")
     verified = body.get("chain_verified")
+    errors = _field(body, "resolution_errors")
+    prefix = _count(_field(body, "legacy_prefix_count"))
     if state is None:
-        state = {True: "verified", False: "broken"}.get(verified, "legacy")
+        if verified is True:
+            state = "verified"
+        elif verified is False:
+            state = "broken"
+        elif errors:
+            state = "unavailable"
+        elif prefix > 0:
+            state = "legacy"
     if state == "verified" and verified is True:
-        return f"Item {item_id}: chain VERIFIED. Its hashed history is intact."
+        words = f"Item {item_id}: chain VERIFIED. Its hashed history is intact."
+        if prefix > 0:
+            start = _field(body, "coverage_start_version")
+            where = f" Coverage starts at version {start}." if start is not None else ""
+            words += (
+                f" {prefix} earlier version(s) predate hashing and are NOT verified.{where}"
+            )
+        return words
     if state == "broken" or verified is False:
-        where = body.get("chain_break_at")
-        reason = body.get("chain_break_reason")
+        where = _field(body, "chain_break_at")
+        reason = _field(body, "chain_break_reason")
         detail = "".join(
-            [f" at {where}" if where else "", f" ({reason})" if reason else ""]
+            [
+                f" at {where}" if where is not None else "",
+                f" ({reason})" if reason else "",
+            ]
         )
         return f"Item {item_id}: chain BROKEN{detail}. Its history does not match its hashes."
     if state == "legacy" and verified is None:
@@ -50,10 +81,39 @@ def _item_words(body: dict[str, Any], item_id: str) -> str:
             f"Item {item_id}: chain LEGACY. Nothing was hashed, so there is nothing to verify. "
             "This is not a failure and it is not verified."
         )
+    if verified is None and (errors or state in (None, "unavailable")):
+        why = f" ({'; '.join(map(str, errors))})" if isinstance(errors, list) and errors else ""
+        return (
+            f"Item {item_id}: the chain check could not run{why}. "
+            "No verdict was given: this is not verified and not a legacy result."
+        )
     return f"Item {item_id}: chain state '{state}' (chain_verified={verified!r}). Not a verified result."
 
 
 # 2. Words for the workspace -------------------------------------------------------------------------------------------
+def _coverage_lines(body: dict[str, Any]) -> list[str]:
+    checked, total = body.get("items_checked"), body.get("items_total")
+    cp = body.get("checkpoint")
+    leaf = cp.get("leaf_count") if isinstance(cp, dict) else None
+    missing = body.get("missing_since_checkpoint")
+    n_missing = len(missing) if isinstance(missing, list) else 0
+    lines: list[str] = []
+    if checked is not None and total is not None:
+        part = "PARTIAL: " if checked < total else ""
+        lines.append(
+            f"{part}{checked} of {total} surviving items checked (offset {body.get('item_offset', 0)})."
+        )
+        if checked < total:
+            lines.append("This page is not a whole-workspace verdict; page with item_offset to cover the rest.")
+    if (isinstance(leaf, int) and isinstance(total, int) and leaf != total) or n_missing:
+        original = f"The checkpoint originally covered {leaf} items. " if leaf is not None else ""
+        lines.append(
+            f"{original}{n_missing} of them are missing now and cannot be checked by paging, "
+            "so this is not full coverage of the checkpoint."
+        )
+    return lines
+
+
 def _workspace_words(body: dict[str, Any]) -> str:
     state = body.get("state")
     if state == "no_digest":
@@ -65,19 +125,13 @@ def _workspace_words(body: dict[str, Any]) -> str:
     since = stamp or window.get("since")
     if since:
         lines[0] += f" against the checkpoint of {since}"
-    checked, total = body.get("items_checked"), body.get("items_total")
-    if checked is not None and total is not None:
-        part = "PARTIAL: " if checked < total else ""
-        lines.append(
-            f"{part}{checked} of {total} manifest items checked (offset {body.get('item_offset', 0)})."
-        )
-        if checked < total:
-            lines.append("This page is not a whole-workspace verdict; page with item_offset to cover the rest.")
+    lines.extend(_coverage_lines(body))
     if body.get("trust"):
         lines.append(f"Trust: {body['trust']}.")
     if window.get("post_sweep_write_count") is not None:
         lines.append(
-            f"{window['post_sweep_write_count']} writes landed after the sweep and are outside this attestation."
+            f"{window['post_sweep_write_count']} item(s) changed after the sweep (new items, or items whose latest "
+            "version advanced; an item written several times counts once) and are outside this attestation."
         )
     for key, label in (
         ("diverging_items", "diverging"),
