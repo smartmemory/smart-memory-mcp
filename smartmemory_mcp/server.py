@@ -306,9 +306,11 @@ def _register_tools():
         portability_tools,
         lifecycle_tools,
         save_tools,
+        audit_tools,
     )
 
     memory_tools.register_free(mcp)
+    audit_tools.register(mcp)  # PLAT-AUDIT-VERIFY-MCP-1: the Enterprise gate stays in the service
     save_tools.register_free(mcp)
     memory_tools.register_feedback(mcp)
     portability_tools.register(mcp)
