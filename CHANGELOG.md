@@ -1,3 +1,7 @@
+## Unreleased - ASTRA-FIX-RED-OTHER-3-2026-12-13
+
+- The hosted decisions fixture accepts only ports 19000 through 19999. Removing its redundant exclusion list clears three shared-port guard failures.
+
 ## 2.0.12
 ## Unreleased - REL-MCP-2-0-12: the two review MEDIUMs of the 2.0.12 overall review (2026-12-12)
 

@@ -19,6 +19,13 @@ import uuid
 STATES_HINT = "active, superseded, retracted, pending"
 
 
+def connector_api_port(value: str) -> int:
+    """Validate the reserved test range before constructing the hosted listener."""
+    port = int(value)
+    assert 19000 <= port <= 19999, port
+    return port
+
+
 def reply_text(result):
     """Read the first MCP text block when the local harness calls the tool directly."""
     return result if isinstance(result, str) else result.content[0].text
