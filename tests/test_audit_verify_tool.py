@@ -68,7 +68,11 @@ def test_item_mode_remote_sends_item_id_and_reads_chain_state():
     backend = FakeRemote(
         {"mode": "item", "item_id": "n1", "chain_verified": None, "chain_state": "legacy", "legacy_prefix_count": 1}
     )
-    text = _call(backend, item_id="n1")
+    with patch.object(backend, "request", wraps=backend.request) as request:
+        text = _call(backend, item_id="n1", item_limit=7, item_offset=14)
+    request.assert_called_once_with(
+        "GET", "/memory/audit/verify", params={"item_id": "n1", "item_limit": 7, "item_offset": 14}
+    )
     assert backend.calls[0][2]["item_id"] == "n1"
     assert "LEGACY" in text and "not verified" in text
 
