@@ -37,6 +37,9 @@ MEMORY_TOOLS = (
     "memory_save_conversation",
     "memory_search_by_metadata",
     "memory_feedback",
+    # REL-MCP-2-0-12 M2 (PLAT-AUDIT-VERIFY-MCP-1): read-only, one GET on the per-call backend (the session's
+    # workspace); the service keeps the Enterprise gate (402 -> refusal, never a verdict). Takes no path.
+    "memory_audit_verify",
 )
 CODE_TOOLS = (
     "code_search",
@@ -239,6 +242,7 @@ def register_module_tools(mcp: Any) -> dict[str, CapturedTool]:
     """
     from smartmemory_mcp.tools import (
         agent_tools,
+        audit_tools,
         code_tools,
         decision_tools,
         memory_tools,
@@ -252,6 +256,7 @@ def register_module_tools(mcp: Any) -> dict[str, CapturedTool]:
     memory_tools.register_free(registrar)
     memory_tools.register_pro(registrar)
     memory_tools.register_feedback(registrar)
+    audit_tools.register(registrar)  # REL-MCP-2-0-12 M2
     save_tools.register_free(registrar)
     save_tools.register_pro(registrar)
     code_tools.register(registrar)

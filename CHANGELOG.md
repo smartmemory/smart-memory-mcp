@@ -1,3 +1,8 @@
+## Unreleased - REL-MCP-2-0-12: the two review MEDIUMs of the 2.0.12 overall review (2026-12-12)
+
+- fix (M1): a save result says "entities, links and decisions arrive a few seconds later" only while extraction is still pending (stage `stored`, not terminal, not failed). A terminal raw save (`outcome="skipped"`, e.g. `memory_type="pending"`), a failed save or a terminal completed one no longer promises later facts. Test: `tests/test_save_tools.py::test_later_facts_note_only_while_extraction_is_pending`.
+- fix (M2): `memory_audit_verify` is served by the hosted server (hosted registration and `HOSTED_TOOLS`; 50 hosted tools). It is one read-only GET on the session's backend; the service keeps the Enterprise gate (402 is a refusal, never a verdict), a partial page stays PARTIAL, a 5xx says no verdict and is withheld. Tests: `tests/test_hosted_audit_verify.py`, `tests/test_hosted_tools_allowlist.py`, `tests/test_hosted_tool_annotations.py`.
+
 ## Unreleased - MCP-SERVER-TITLE-1: hosted server title "SmartMemory" (2026-12-12)
 
 - feat: the hosted server's `initialize` answer carries `serverInfo.title = "SmartMemory"` (name stays `smartmemory`). Set on the low-level server because fastmcp 4.0.x has no `title` argument. Test: `tests/test_hosted_server_title.py`.

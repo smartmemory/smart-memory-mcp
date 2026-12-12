@@ -1264,3 +1264,24 @@ def test_g166_old_tool_names_are_gone_with_no_alias(g166_listing, old):
 def test_g166_the_three_save_tools_are_listed(g166_listing):
     names = set(g166_listing["names"])
     assert {"memory_save", "memory_save_document", "memory_save_conversation"} <= names
+
+
+# --- REL-MCP-2-0-12 M1: the "arrive a few seconds later" note only while extraction is pending ----------------------
+
+_LATER_NOTE_ROWS = [
+    ("running stored save", EX_RUNNING, True),
+    ("paused stored save", EX_PAUSED, True),
+    ("terminal skipped raw save", EX_SKIPPED, False),
+    ("terminal failed at stored", _wire(EX_RUNNING, execution_state="failed", outcome="failed", terminal=True), False),
+    ("failed but not marked terminal", _wire(EX_RUNNING, execution_state="failed"), False),
+    ("terminal completed at stored", _wire(EX_GENERATION, subject={"kind": "item_save", "item_id": "m"}), False),
+    ("extracted", EX_DEAD, False),
+]
+
+
+@pytest.mark.parametrize("label, wire, promised", _LATER_NOTE_ROWS, ids=[r[0] for r in _LATER_NOTE_ROWS])
+def test_later_facts_note_only_while_extraction_is_pending(label, wire, promised):
+    from smartmemory_mcp.tools.save_tools import _STORED_NOTE, _item_result
+
+    result = _item_result(_receipt_return(wire, "m", "m (summary)"), noun="Memory")
+    assert (_STORED_NOTE in result.content[0].text) is promised, label

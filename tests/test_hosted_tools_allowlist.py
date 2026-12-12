@@ -146,6 +146,11 @@ def fake_svc_api(
             "/memory/decisions/dec-2/effects",
         }:
             return ok({"counts": {"conflicts": 0, "replaced": 0, "to_review": 0}})
+        if path == "/memory/audit/verify":  # REL-MCP-2-0-12 M2
+            params = kwargs.get("params") or {}
+            if params.get("item_id"):
+                return ok({"mode": "item", "item_id": params["item_id"], "chain_verified": True})
+            return ok({"mode": "workspace", "state": "verified", "items_checked": 3, "items_total": 3})
         if path == "/memory/decisions/create":
             return ok(decision)
         if path == "/memory/decisions":
@@ -409,8 +414,8 @@ def test_the_advertised_tools_are_exactly_the_allowlist() -> None:
 
     assert advertised == set(HOSTED_TOOLS)
     assert (
-        len(advertised) == 49
-    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 eight decision actions (reinforce/contradict held)
+        len(advertised) == 50
+    )  # REL-MCP-2-0-12 memory_audit_verify + SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 eight decision actions (reinforce/contradict held)
 
 
 @pytest.mark.parametrize("name", EXCLUDED_TOOLS)
@@ -510,6 +515,8 @@ SMOKE_CALLS: list[tuple[str, dict[str, Any]]] = [
     ("memory_save", {"content": "a note", "memory_type": "pending"}),
     ("memory_get", {"item_id": "mem-1"}),
     ("memory_explain", {"memory_id": "mem-1"}),
+    ("memory_audit_verify", {}),  # REL-MCP-2-0-12 M2
+    ("memory_audit_verify", {"item_id": "mem-1"}),
     ("memory_update", {"item_id": "mem-1", "content": "changed"}),
     (
         "memory_supersede",
@@ -937,6 +944,7 @@ TOOL_ROUTES: dict[str, tuple[str, str] | None] = {
     "read_around": ("post", "/memory/read-around"),
     "memory_get": ("get", "/memory/{item_id}"),
     "memory_explain": ("get", "/memory/{memory_id}/explain"),
+    "memory_audit_verify": ("get", "/memory/audit/verify"),  # REL-MCP-2-0-12 M2
     "memory_recall_pack": ("post", "/memory/recall/pack"),
     "memory_policy_bundle": ("get", "/memory/policy/bundle"),
     "memory_update": ("patch", "/memory/{item_id}"),
@@ -1045,6 +1053,7 @@ def _served_routes() -> set[tuple[str, str]]:
 @pytest.mark.parametrize(
     "tool",
     [
+        "memory_audit_verify",  # REL-MCP-2-0-12 M2
         "decision_retract",
         "decision_restore",
         "decision_find_conflicts",

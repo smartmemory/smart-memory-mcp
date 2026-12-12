@@ -83,8 +83,12 @@ _STORED_NOTE = (
 
 
 def _later_facts_note(receipt: Dict[str, Any]) -> str:
-    """The ``_STORED_NOTE`` sentence for a receipt that answered at ``stored``; nothing for any other stage."""
-    return _STORED_NOTE if receipt.get("processing_stage") == "stored" else ""
+    """The ``_STORED_NOTE`` sentence only while extraction is still pending: the receipt answered at ``stored`` and
+    is not terminal and not failed. A terminal receipt (``skipped`` raw save, ``failed``, ``dead``, ``completed``) gets
+    nothing, since no later facts will arrive (REL-MCP-2-0-12 M1)."""
+    if receipt.get("processing_stage") != "stored" or receipt.get("terminal"):
+        return ""
+    return _STORED_NOTE if _receipt_status(receipt) == "queued" else ""
 
 
 def _item_result(saved: SaveReturn, *, noun: str, detail: str = "") -> ToolResult:

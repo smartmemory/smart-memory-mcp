@@ -37,8 +37,8 @@ def test_hosted_tools_have_explicit_directory_annotations() -> None:
 
     assert set(by_name) == set(HOSTED_TOOLS)
     assert (
-        len(by_name) == 49
-    )  # SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 eight decision actions (reinforce/contradict held)
+        len(by_name) == 50
+    )  # REL-MCP-2-0-12 memory_audit_verify + SM-SCOPED-VALIDITY-1 six remote decision tools + DRIFT-V3-DHRUV-BOUNDARIES-1 memory_supersede + WS-POLICY-10 create_workspace + OUTREACH-MARIUS-HITL-SURFACE-1 p4 review_queue_list/settle + MCP-HOSTED-DECISION-TOOLS-REST-1 eight decision actions (reinforce/contradict held)
     for name, tool in by_name.items():
         assert tool.title, f"{name} is missing a title"
         assert tool.annotations is not None, f"{name} is missing annotations"
