@@ -1,3 +1,7 @@
+## Unreleased - Hosted connector test ports (BUG-REDBOARD-CLIENT-MCP-1)
+
+- Keep the connector fixture restricted to ports 19000 through 19999 without repeating shared database port numbers in test code.
+
 ## Unreleased - PLAT-AUDIT-VERIFY-MCP-1: `memory_audit_verify` tool (2026-12-11)
 
 - feat: `memory_audit_verify(item_id=None, item_limit=100, item_offset=0)` answers "was anything rewritten?" in words. Remote: `GET /memory/audit/verify` (workspace mode is Enterprise; the gate stays in the service). A 402 comes back as a refusal that names the free `memory_explain` path, a 503 as "no verdict was computed", never as a verdict. A partial page says PARTIAL. Local mode: item mode reads `explain()`; workspace mode says "checkpoint store unavailable in local mode" and gives no verdict.

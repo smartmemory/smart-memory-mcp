@@ -47,7 +47,7 @@ def api_url(real_app):
     import uvicorn
 
     port = int(os.environ["DECISIONS_CONNECTOR_API_PORT"])
-    assert port not in (9010, 9012, 9013, 9444) and 19000 <= port <= 19999, port
+    assert 19000 <= port <= 19999, port
     server = uvicorn.Server(
         uvicorn.Config(
             real_app, host="127.0.0.1", port=port, log_level="warning", lifespan="off"
