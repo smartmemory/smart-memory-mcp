@@ -1,3 +1,7 @@
+## Unreleased - BUG-MCP-AUDIT-VERIFY-LEGACY-RESOLUTION-ERROR-1 (2026-12-12)
+
+- fix: `memory_audit_verify` preserves LEGACY and VERIFIED results when unrelated provenance lookups fail and reports those failures separately. A failed chain read still gives no verdict. LEGACY requires an explicit null `chain_verified`, a positive integer prefix count and no chain break, even when the response says legacy.
+
 ## Unreleased - PLAT-AUDIT-VERIFY-MCP-1: `memory_audit_verify` tool (2026-12-11)
 
 - feat: `memory_audit_verify(item_id=None, item_limit=100, item_offset=0)` answers "was anything rewritten?" in words. Remote: `GET /memory/audit/verify` (workspace mode is Enterprise; the gate stays in the service). A 402 comes back as a refusal that names the free `memory_explain` path, a 503 as "no verdict was computed", never as a verdict. A partial page says PARTIAL. Local mode: item mode reads `explain()`; workspace mode says "checkpoint store unavailable in local mode" and gives no verdict.

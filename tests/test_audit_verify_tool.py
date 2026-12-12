@@ -65,7 +65,9 @@ def test_a_state_is_rendered_as_given_and_no_digest_is_not_a_verdict():
 
 
 def test_item_mode_remote_sends_item_id_and_reads_chain_state():
-    backend = FakeRemote({"mode": "item", "item_id": "n1", "chain_verified": None, "chain_state": "legacy"})
+    backend = FakeRemote(
+        {"mode": "item", "item_id": "n1", "chain_verified": None, "chain_state": "legacy", "legacy_prefix_count": 1}
+    )
     text = _call(backend, item_id="n1")
     assert backend.calls[0][2]["item_id"] == "n1"
     assert "LEGACY" in text and "not verified" in text
