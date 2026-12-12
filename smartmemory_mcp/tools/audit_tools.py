@@ -187,7 +187,7 @@ def verify_text(
         params: dict[str, Any] = {"item_limit": item_limit, "item_offset": item_offset}
         if item_id:
             params["item_id"] = item_id
-        result = backend._request("GET", VERIFY_PATH, params=params)
+        result = backend.request("GET", VERIFY_PATH, params=params)
         if not isinstance(result, dict) or "error" in result:
             return _refusal(result if isinstance(result, dict) else {"error": "empty reply"})
         if result.get("mode") == "item":

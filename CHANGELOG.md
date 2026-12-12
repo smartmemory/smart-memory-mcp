@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed `memory_audit_verify` to use the public backend request method for remote verification. Local item checks still use `explain`, and local workspace checks still report the unavailable checkpoint store.
+
 ## 2.0.12
 ## Unreleased - REL-MCP-2-0-12: the two review MEDIUMs of the 2.0.12 overall review (2026-12-12)
 
