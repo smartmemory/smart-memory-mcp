@@ -1,3 +1,7 @@
+## Unreleased - MCP-SERVER-TITLE-1: hosted server title "SmartMemory" (2026-12-12)
+
+- feat: the hosted server's `initialize` answer carries `serverInfo.title = "SmartMemory"` (name stays `smartmemory`). Set on the low-level server because fastmcp 4.0.x has no `title` argument. Test: `tests/test_hosted_server_title.py`.
+
 ## Unreleased - BUG-MCP-AUDIT-VERIFY-LEGACY-RESOLUTION-ERROR-1 (2026-12-12)
 
 - fix: `memory_audit_verify` preserves LEGACY and VERIFIED results when unrelated provenance lookups fail and reports those failures separately. A failed chain read still gives no verdict. LEGACY requires an explicit null `chain_verified`, a positive integer prefix count and no chain break, even when the response says legacy.

@@ -48,6 +48,8 @@ HOSTED_MISSING_TEAMS_SCOPE = (
 
 
 SERVER_NAME = "smartmemory"
+# The MCP `serverInfo.title` is the human display name; `name` stays the stable id.
+SERVER_TITLE = "SmartMemory"
 
 HOSTED_REFUSAL = "{what} is not available on the hosted server."
 
@@ -89,6 +91,9 @@ def build_hosted_server(
         # `HostedIdentityMiddleware` lets through what our own code raised (`hosted/errors.py`).
         mask_error_details=True,
     )
+    # fastmcp 4.0.x has no `title` constructor argument, but its low-level server
+    # reads `.title` when it builds `serverInfo` (mcp `lowlevel/server.py:629-638`).
+    mcp._mcp_server.title = SERVER_TITLE
 
     # From here on, an unidentified tool call is a hard failure rather than a
     # fall-through to the process singleton or to environment credentials.
