@@ -1,3 +1,9 @@
+## Unreleased - MCP-GOOGLE-CHAT-CONNECTOR-1: Google Chat MCP server (2026-12-12)
+
+- feat: new `smartmemory_mcp/gchat/` server (`smartmemory-mcp-gchat`, `python -m smartmemory_mcp.gchat`), separate from the memory server, meant for `https://mcp.smartmemory.ai/gchat/mcp` as a claude.ai org connector. Each user signs in with their own Google account through FastMCP's Google OAuth proxy, and every Chat API call uses that user's token, so a user sees only the spaces they belong to. There is no bot, service-account or shared token. A token whose verified email is outside `GCHAT_MCP_ALLOWED_DOMAINS` (default `smartmemory.ai`) is refused before any call.
+- Tools: `gchat_list_spaces`, `gchat_list_messages` (thread and time range), `gchat_get_message`, `gchat_search_messages` (matched on our side because Google has no user full-text search; capped at 20 spaces, 300 messages a space, 50 hits, and it says how much it scanned), `gchat_list_members`. Send tools are on by default and act as the signed-in user: `gchat_send_message`, `gchat_reply_in_thread`, `gchat_add_reaction`. `GCHAT_MCP_ALLOW_SEND=off` removes them and their scopes.
+- Space, thread and message names and filter times are checked before they reach a URL or a filter. Tests: `tests/test_gchat_connector.py` (stubbed Chat API).
+
 ## Unreleased - BUG-MCP-AUDIT-VERIFY-LEGACY-RESOLUTION-ERROR-1 (2026-12-12)
 
 - fix: `memory_audit_verify` preserves LEGACY and VERIFIED results when unrelated provenance lookups fail and reports those failures separately. A failed chain read still gives no verdict. LEGACY requires an explicit null `chain_verified`, a positive integer prefix count and no chain break, even when the response says legacy.

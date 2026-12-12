@@ -1,4 +1,4 @@
-"""The Google Chat MCP server: Google sign-in per user, read tools, an opt-in send tool.
+"""The Google Chat MCP server: Google sign-in per user, read tools, send tools (on by default).
 
 Every tool builds its Chat client from the CALLER's own Google token (`_user_client`), after
 checking the token's verified email is in an allowed domain. There is no other credential in this
@@ -39,7 +39,7 @@ READ_SCOPES = [
     CHAT + "chat.messages.readonly",
     CHAT + "chat.memberships.readonly",
 ]
-SEND_SCOPE = CHAT + "chat.messages.create"
+SEND_SCOPES = [CHAT + "chat.messages.create", CHAT + "chat.messages.reactions.create"]
 SEARCH_MAX_SPACES = 20
 SEARCH_MAX_PER_SPACE = 300
 SEARCH_MAX_HITS = 50
@@ -55,7 +55,7 @@ SEND = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint
 
 # 2. Auth -----------------------------------------------------------------------------------
 def scopes_for(cfg: GChatConfig) -> list[str]:
-    return [*READ_SCOPES, SEND_SCOPE] if cfg.allow_send else list(READ_SCOPES)
+    return [*READ_SCOPES, *SEND_SCOPES] if cfg.allow_send else list(READ_SCOPES)
 
 
 def build_auth(cfg: GChatConfig, *, redis_store=None) -> GoogleProvider:
@@ -105,7 +105,7 @@ async def _run(coro):
 
 # 3. Tools ----------------------------------------------------------------------------------
 def register_tools(mcp: FastMCP, cfg: GChatConfig, transport: Any = None) -> None:
-    """Read tools always; the send tool only when `cfg.allow_send` (default off)."""
+    """Read tools always; send, reply and react when `cfg.allow_send` (default on)."""
 
     @mcp.tool(name="gchat_list_spaces", annotations=READ_ONLY)
     async def gchat_list_spaces(page_size: int = 100, page_token: str | None = None) -> str:
@@ -156,10 +156,23 @@ def register_tools(mcp: FastMCP, cfg: GChatConfig, transport: Any = None) -> Non
 
     if cfg.allow_send:
         @mcp.tool(name="gchat_send_message", annotations=SEND)
-        async def gchat_send_message(space: str, text: str, thread: str | None = None) -> str:
-            """Post a message AS YOU in a space (optionally a reply in a thread)."""
+        async def gchat_send_message(space: str, text: str) -> str:
+            """Post a new message AS YOU in a space (spaces/<id>). Visible to everyone in it."""
+            data = await _run(_user_client(cfg, transport).create_message(space, text))
+            return f"Sent: {data.get('name', '?')}"
+
+        @mcp.tool(name="gchat_reply_in_thread", annotations=SEND)
+        async def gchat_reply_in_thread(thread: str, text: str) -> str:
+            """Reply AS YOU in a thread (spaces/<id>/threads/<id>). Visible to everyone in the space."""
+            space = "/".join((thread or "").strip().split("/")[:2])
             data = await _run(_user_client(cfg, transport).create_message(space, text, thread))
             return f"Sent: {data.get('name', '?')}"
+
+        @mcp.tool(name="gchat_add_reaction", annotations=SEND)
+        async def gchat_add_reaction(message: str, emoji: str) -> str:
+            """React AS YOU to a message (spaces/<id>/messages/<id>) with one unicode emoji."""
+            data = await _run(_user_client(cfg, transport).add_reaction(message, emoji))
+            return f"Reacted: {data.get('name', '?')}"
 
 
 async def _search(client: ChatClient, text: str, spaces, start, end) -> str:

@@ -152,6 +152,14 @@ class ChatClient:
             params["messageReplyOption"] = "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"
         return await self._call("POST", f"{space}/messages", "spaces.messages.create", params=params, body=body)
 
+    async def add_reaction(self, message: str, emoji: str) -> dict:
+        message = check_name(message, MESSAGE_RE, "message")
+        emoji = (emoji or "").strip()
+        if not emoji or len(emoji) > 16 or any(c.isspace() for c in emoji):
+            raise ValueError("emoji must be a single unicode emoji, e.g. \U0001F44D")
+        body = {"emoji": {"unicode": emoji}}
+        return await self._call("POST", f"{message}/reactions", "spaces.messages.reactions.create", body=body)
+
 
 def _error_message(resp: httpx.Response) -> str:
     try:

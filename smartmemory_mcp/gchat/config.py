@@ -12,6 +12,7 @@ DEFAULT_ALLOWED_DOMAINS: tuple[str, ...] = ("smartmemory.ai",)
 DEFAULT_CHAT_API_BASE = "https://chat.googleapis.com"
 
 _TRUE_VALUES = {"1", "true", "yes", "on"}
+_FALSE_VALUES = {"0", "false", "no", "off"}
 
 _REQUIRED_VARS: tuple[tuple[str, str], ...] = (
     ("public_base_url", "MCP_PUBLIC_BASE_URL"),
@@ -25,7 +26,7 @@ _REQUIRED_VARS: tuple[tuple[str, str], ...] = (
 
 @dataclass(frozen=True)
 class GChatConfig:
-    """Resolved settings. `allow_send` is off unless GCHAT_MCP_ALLOW_SEND is a true value."""
+    """Resolved settings. `allow_send` is ON unless GCHAT_MCP_ALLOW_SEND is a false value (owner 2026-12-12)."""
 
     public_base_url: str
     google_client_id: str
@@ -37,7 +38,7 @@ class GChatConfig:
     allowed_client_redirects: list[str] = field(
         default_factory=lambda: list(DEFAULT_ALLOWED_CLIENT_REDIRECTS)
     )
-    allow_send: bool = False
+    allow_send: bool = True
     chat_api_base: str = DEFAULT_CHAT_API_BASE
     port: int = DEFAULT_GCHAT_PORT
     trust_proxy: bool = False
@@ -58,7 +59,7 @@ class GChatConfig:
         values["allowed_domains"] = tuple(d.lower() for d in domains) or DEFAULT_ALLOWED_DOMAINS
         redirects = _csv(source.get("MCP_ALLOWED_CLIENT_REDIRECTS"))
         values["allowed_client_redirects"] = redirects or list(DEFAULT_ALLOWED_CLIENT_REDIRECTS)
-        values["allow_send"] = _flag(source.get("GCHAT_MCP_ALLOW_SEND"))
+        values["allow_send"] = not _off(source.get("GCHAT_MCP_ALLOW_SEND"))
         values["trust_proxy"] = _flag(source.get("MCP_TRUST_PROXY"))
         values["chat_api_base"] = (
             (source.get("GCHAT_API_BASE") or DEFAULT_CHAT_API_BASE).strip().rstrip("/")
@@ -77,3 +78,11 @@ def _csv(raw: str | None) -> list[str]:
 
 def _flag(raw: str | None) -> bool:
     return (raw or "").strip().lower() in _TRUE_VALUES
+
+
+def _off(raw: str | None) -> bool:
+    """True only for an explicit false value; unset or blank keeps the default (on)."""
+    value = (raw or "").strip().lower()
+    if value and value not in _FALSE_VALUES | _TRUE_VALUES:
+        raise RuntimeError(f"GCHAT_MCP_ALLOW_SEND must be one of on/off/true/false/1/0, got {raw!r}.")
+    return value in _FALSE_VALUES
