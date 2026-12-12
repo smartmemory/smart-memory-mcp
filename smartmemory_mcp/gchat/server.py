@@ -9,6 +9,7 @@ from __future__ import annotations
 
 # 1. Imports and constants ------------------------------------------------------------------
 import logging
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -78,7 +79,7 @@ def check_identity(claims: dict[str, Any] | None, allowed_domains: tuple[str, ..
     claims = claims or {}
     email = str(claims.get("email") or "").strip().lower()
     verified = claims.get("email_verified")
-    if not email or "@" not in email or verified is False or str(verified).lower() == "false":
+    if not email or "@" not in email or not (verified is True or str(verified).lower() == "true"):
         raise ToolError("Unauthorized: this Google account has no verified email.")
     if email.rsplit("@", 1)[1] not in allowed_domains:
         logger.warning("refused lost=tool_call reason=domain_not_allowed")
@@ -249,10 +250,32 @@ def _add_discovery_alias(app, public_base_url: str) -> None:
     raise RuntimeError("FastMCP did not mount the authorization-server metadata route")
 
 
+class _RedactTokens(logging.Filter):
+    """Masks `access_token=...` in any record (FastMCP's Google check puts the token in a URL)."""
+
+    _RE = re.compile(r"((?:access|refresh|id)_token=)[^&\s'\"]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        if "_token=" in msg:
+            record.msg, record.args = self._RE.sub(r"\1[redacted]", msg), None
+        return True
+
+
+def configure_logging() -> None:
+    """INFO for our code; HTTP client loggers (they log full URLs) at WARNING; tokens redacted."""
+    logging.basicConfig(level=logging.INFO)
+    for name in ("httpx", "httpx2", "httpcore", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    for handler in logging.getLogger().handlers:
+        if not any(isinstance(f, _RedactTokens) for f in handler.filters):
+            handler.addFilter(_RedactTokens())
+
+
 def main() -> None:  # pragma: no cover - process entry point
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     cfg = GChatConfig.from_env()
     logger.info("Starting Google Chat MCP on port %s (public base %s, send=%s).",
                 cfg.port, cfg.public_base_url, cfg.allow_send)

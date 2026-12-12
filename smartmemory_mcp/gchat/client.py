@@ -38,7 +38,7 @@ class ChatApiError(Exception):
 # 2. Input checks ---------------------------------------------------------------------------
 def check_name(value: str, pattern: re.Pattern[str], kind: str) -> str:
     value = (value or "").strip()
-    if not pattern.fullmatch(value):
+    if not pattern.fullmatch(value) or any(part.strip(".") == "" for part in value.split("/")):
         raise ValueError(f"{kind} must look like {pattern.pattern[1:-1].replace(_ID, '<id>')}, got {value!r}")
     return value
 
@@ -96,8 +96,11 @@ class ChatClient:
         try:
             data = resp.json()
         except ValueError:
-            return {}
-        return data if isinstance(data, dict) else {}
+            data = None
+        if not isinstance(data, dict):
+            logger.warning("api_failed lost=%s reason=bad_response_body", what)
+            raise ChatApiError(resp.status_code, what, "unreadable response")
+        return data
 
     async def list_spaces(self, page_size: int | None = None, page_token: str | None = None) -> dict:
         params = {"pageSize": _page_size(page_size, 100)}

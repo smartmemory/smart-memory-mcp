@@ -207,3 +207,53 @@ def test_served_app_mounts_mcp_and_oauth_discovery():
     assert "/mcp" in paths
     assert "/.well-known/oauth-authorization-server/gchat" in paths
     assert "/auth/callback" in paths
+
+
+# Review r1 fixes (review-codex-r1.md H1, M1, M2, L1) -------------------------------------
+def test_r1_missing_or_odd_email_verified_is_refused(monkeypatch):
+    for verified in (None, "", "yes", 1):
+        stub = Stub()
+        tok = SimpleNamespace(token="t", claims={"email": "u@smartmemory.ai", "email_verified": verified})
+        err, text = _call(_server(_cfg(), stub, monkeypatch, tok), "gchat_list_spaces", {})
+        assert err and "Unauthorized" in text and stub.calls == []
+    assert gserver.check_identity({"email": "u@smartmemory.ai", "email_verified": "true"}, ("smartmemory.ai",))
+
+
+@pytest.mark.parametrize("tool,args", [
+    ("gchat_get_message", {"name": "spaces/AAA/messages/.."}),
+    ("gchat_get_message", {"name": "spaces/AAA/messages/."}),
+    ("gchat_add_reaction", {"message": "spaces/AAA/messages/..", "emoji": "\U0001F44D"}),
+])
+def test_r1_dot_segments_never_reach_the_api(monkeypatch, tool, args):
+    stub = Stub()
+    err, _ = _call(_server(_cfg(), stub, monkeypatch, _token()), tool, args)
+    assert err and stub.calls == []
+
+
+def test_r1_unreadable_body_is_an_error_with_warning(monkeypatch, caplog):
+    monkeypatch.setattr(gserver, "get_access_token", lambda: _token())
+    mcp = FastMCP("t")
+    gserver.register_tools(mcp, _cfg(), transport=httpx.MockTransport(lambda r: httpx.Response(200, text="not-json")))
+    with caplog.at_level("WARNING"):
+        err, _ = _call(mcp, "gchat_list_spaces", {})
+    assert err
+    assert any("lost=spaces.list" in r.message and "bad_response_body" in r.message for r in caplog.records)
+
+
+def test_r1_logging_hides_http_urls_and_redacts_tokens():
+    import io
+    import logging
+
+    root = logging.getLogger()
+    buf = io.StringIO()
+    handler = logging.StreamHandler(buf)
+    root.addHandler(handler)
+    try:
+        gserver.configure_logging()
+        assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+        assert logging.getLogger("httpx2").getEffectiveLevel() >= logging.WARNING
+        logging.getLogger("other").warning("GET https://oauth2.googleapis.com/tokeninfo?access_token=%s", "ya29.SECRET")
+        out = buf.getvalue()
+        assert "ya29.SECRET" not in out and "access_token=[redacted]" in out
+    finally:
+        root.removeHandler(handler)
