@@ -1,3 +1,4 @@
+## 2.0.12
 ## Unreleased - REL-MCP-2-0-12: the two review MEDIUMs of the 2.0.12 overall review (2026-12-12)
 
 - fix (M1): a save result says "entities, links and decisions arrive a few seconds later" only while extraction is still pending (stage `stored`, not terminal, not failed). A terminal raw save (`outcome="skipped"`, e.g. `memory_type="pending"`), a failed save or a terminal completed one no longer promises later facts. Test: `tests/test_save_tools.py::test_later_facts_note_only_while_extraction_is_pending`.
