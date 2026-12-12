@@ -19,6 +19,9 @@ from smartmemory_mcp.tools.common import get_backend, graceful
 
 VERIFY_PATH = "/memory/audit/verify"
 
+# Keep in sync with CHAIN_UNAVAILABLE_PREFIX in smart-memory-service/memory_service/services/audit_verify.py.
+CHAIN_UNAVAILABLE_PREFIXES = ("chain verification unavailable",)
+
 ENTERPRISE_REFUSAL = (
     "Workspace chain verification is an Enterprise feature, so no verdict was given. "
     "Per-item chain status is free: call memory_explain with the memory id and read chain_verified."
@@ -46,16 +49,26 @@ def _count(value: Any) -> int:
 def _item_words(body: dict[str, Any], item_id: str) -> str:
     state = _field(body, "chain_state")
     verified = body.get("chain_verified")
-    errors = _field(body, "resolution_errors")
+    errors = _field(body, "resolution_errors") or []
+    chain_errors = []
+    warnings = []
+    if isinstance(errors, list):
+        for error in errors:
+            if isinstance(error, str) and error.startswith(CHAIN_UNAVAILABLE_PREFIXES):
+                chain_errors.append(error)
+            else:
+                warnings.append(str(error))
+    unavailable = bool(chain_errors) or not isinstance(errors, list)
+    warning = f" Provenance warning: {'; '.join(warnings)}." if warnings else ""
     prefix = _count(_field(body, "legacy_prefix_count"))
     if state is None:
         if verified is True:
             state = "verified"
         elif verified is False:
             state = "broken"
-        elif errors:
+        elif unavailable:
             state = "unavailable"
-        elif prefix > 0:
+        elif verified is None and prefix > 0 and _field(body, "chain_break_at") is None:
             state = "legacy"
     if state == "verified" and verified is True:
         words = f"Item {item_id}: chain VERIFIED. Its hashed history is intact."
@@ -65,7 +78,7 @@ def _item_words(body: dict[str, Any], item_id: str) -> str:
             words += (
                 f" {prefix} earlier version(s) predate hashing and are NOT verified.{where}"
             )
-        return words
+        return words + warning
     if state == "broken" or verified is False:
         where = _field(body, "chain_break_at")
         reason = _field(body, "chain_break_reason")
@@ -76,16 +89,16 @@ def _item_words(body: dict[str, Any], item_id: str) -> str:
             ]
         )
         return f"Item {item_id}: chain BROKEN{detail}. Its history does not match its hashes."
-    if state == "legacy" and verified is None:
+    if state == "legacy" and verified is None and not unavailable:
         return (
             f"Item {item_id}: chain LEGACY. Nothing was hashed, so there is nothing to verify. "
-            "This is not a failure and it is not verified."
+            f"This is not a failure and it is not verified.{warning}"
         )
-    if verified is None and (errors or state in (None, "unavailable")):
-        why = f" ({'; '.join(map(str, errors))})" if isinstance(errors, list) and errors else ""
+    if verified is None and (unavailable or state in (None, "unavailable")):
+        why = f" ({'; '.join(chain_errors)})" if chain_errors else ""
         return (
             f"Item {item_id}: the chain check could not run{why}. "
-            "No verdict was given: this is not verified and not a legacy result."
+            f"No verdict was given: this is not verified and not a legacy result.{warning}"
         )
     return f"Item {item_id}: chain state '{state}' (chain_verified={verified!r}). Not a verified result."
 
