@@ -62,3 +62,26 @@ def test_n6_null_without_legacy_evidence_gives_no_verdict(extra):
     text = _item_words({"chain_verified": None, "status_flags": flags}, "n")
     assert "No verdict" in text and CITING in text
     assert "LEGACY" not in text and "VERIFIED" not in text
+
+
+def test_n6_missing_verdict_keeps_warning_without_inferring_legacy():
+    flags = {"legacy_prefix_count": 1, "chain_break_at": None, "resolution_errors": [CITING]}
+    text = _item_words({"status_flags": flags}, "n")
+    assert "No verdict" in text and f"Provenance warning: {CITING}" in text
+    assert "LEGACY" not in text and "VERIFIED" not in text
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {"legacy_prefix_count": 1},
+        {"chain_verified": None},
+        {"chain_verified": None, "legacy_prefix_count": 0},
+        {"chain_verified": None, "legacy_prefix_count": True},
+        {"chain_verified": None, "legacy_prefix_count": 1, "chain_break_at": 0},
+    ],
+)
+def test_n6_explicit_legacy_without_evidence_gives_no_verdict(evidence):
+    text = _item_words({"chain_state": "legacy", **evidence}, "n")
+    assert "could not run" in text and "No verdict" in text
+    assert "LEGACY" not in text and "VERIFIED" not in text

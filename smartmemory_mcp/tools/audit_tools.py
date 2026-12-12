@@ -43,7 +43,7 @@ def _field(body: dict[str, Any], key: str) -> Any:
 
 
 def _count(value: Any) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+    return value if type(value) is int else 0
 
 
 def _item_words(body: dict[str, Any], item_id: str) -> str:
@@ -66,10 +66,6 @@ def _item_words(body: dict[str, Any], item_id: str) -> str:
             state = "verified"
         elif verified is False:
             state = "broken"
-        elif unavailable:
-            state = "unavailable"
-        elif verified is None and prefix > 0 and _field(body, "chain_break_at") is None:
-            state = "legacy"
     if state == "verified" and verified is True:
         words = f"Item {item_id}: chain VERIFIED. Its hashed history is intact."
         if prefix > 0:
@@ -89,12 +85,20 @@ def _item_words(body: dict[str, Any], item_id: str) -> str:
             ]
         )
         return f"Item {item_id}: chain BROKEN{detail}. Its history does not match its hashes."
-    if state == "legacy" and verified is None and not unavailable:
+    # Both remote legacy labels and local explain results need the same evidence.
+    if (
+        state in (None, "legacy")
+        and "chain_verified" in body
+        and verified is None
+        and not unavailable
+        and prefix > 0
+        and _field(body, "chain_break_at") is None
+    ):
         return (
             f"Item {item_id}: chain LEGACY. Nothing was hashed, so there is nothing to verify. "
             f"This is not a failure and it is not verified.{warning}"
         )
-    if verified is None and (unavailable or state in (None, "unavailable")):
+    if verified is None and (unavailable or state in (None, "legacy", "unavailable")):
         why = f" ({'; '.join(chain_errors)})" if chain_errors else ""
         return (
             f"Item {item_id}: the chain check could not run{why}. "

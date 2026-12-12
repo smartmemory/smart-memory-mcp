@@ -1,6 +1,6 @@
 ## Unreleased - BUG-MCP-AUDIT-VERIFY-LEGACY-RESOLUTION-ERROR-1 (2026-12-12)
 
-- fix: `memory_audit_verify` preserves LEGACY and VERIFIED results when unrelated provenance lookups fail and reports those failures separately. A failed chain read still gives no verdict.
+- fix: `memory_audit_verify` preserves LEGACY and VERIFIED results when unrelated provenance lookups fail and reports those failures separately. A failed chain read still gives no verdict. LEGACY requires an explicit null `chain_verified`, a positive integer prefix count and no chain break, even when the response says legacy.
 
 ## Unreleased - PLAT-AUDIT-VERIFY-MCP-1: `memory_audit_verify` tool (2026-12-11)
 
