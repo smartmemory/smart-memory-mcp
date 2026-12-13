@@ -733,15 +733,25 @@ def register(mcp):
     @with_as_of
     @graceful
     def decision_search(
-        topic: str,
+        topic: Optional[str] = None,
         limit: int = 20,
         as_of: Optional[str] = None,
         business_scope: Optional[Dict[str, Any]] = None,
         valid_at: Optional[str] = None,
+        query: Optional[str] = None,
     ) -> str:
-        """Search the current decisions (rules in force) on a topic; replaced and retracted ones are left out.
+        """Search the current decisions (rules in force) for the answer to a question; replaced and retracted ones are left out.
+
+        Send the user's question, or the specific thing they asked about, in their own words
+        (for example "do we sign off a call before the client hears it?"). Do not send a category
+        or project name such as "maya-calls" or "billing": a category matches only the decisions
+        that happen to carry that word and misses the ones that answer the question.
 
         Use it first for 'what did we decide' or 'which rule applies'.
+
+        ``query``: the question or the specific thing asked about, in the user's words. ``topic``
+        is the older name for the same value and still works. Send one of them: if both are sent
+        they must be the same text, otherwise the call is refused. Sending neither is refused.
 
         Business validity uses business_scope (exact site) and valid_at.
 
@@ -750,6 +760,17 @@ def register(mcp):
         transaction-time history.
 
         ``as_of``: the decisions active at that instant."""
+        if query is not None and topic is not None and query != topic:
+            return (
+                "Send the question once: query and topic are the same parameter and "
+                f"differ here (query={query!r}, topic={topic!r}). Use query."
+            )
+        topic = query if query is not None else topic
+        if topic is None or not str(topic).strip():
+            return (
+                "decision_search needs the question in query: send the user's question or "
+                "the specific thing they asked about, in their words."
+            )
         options = scoped_options(business_scope=business_scope, valid_at=valid_at)
         try:
             backend = get_backend()

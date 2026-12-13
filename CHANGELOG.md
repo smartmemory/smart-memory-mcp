@@ -1,5 +1,6 @@
 ## Unreleased
 
+- fix (BUG-MCP-DECISION-SEARCH-TOPIC-WORDING-1): `decision_search` asked agents for a "topic", so they sent a category name and missed decisions the same search finds when sent the question. The tool and parameter descriptions, the server instructions and the README now say to send the user's question in their words, not a category or project name. New `query` parameter is the clearer name; `topic` still works unchanged. One is required; both with different text, or neither, is refused in plain words. No search behaviour change. Tests: `tests/test_decision_search_query_wording.py`.
 - Fixed `memory_audit_verify` to use the public backend request method for remote verification. Local item checks still use `explain`, and local workspace checks still report the unavailable checkpoint store.
 
 ## 2.0.12

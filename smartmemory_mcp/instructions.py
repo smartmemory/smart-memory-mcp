@@ -18,8 +18,8 @@ _COMMON = (
     "SmartMemory keeps what the user tells you so it can be recalled later.\n"
     "- Facts, events, plans and anything naming people, places, organizations or dates: "
     "use memory_save with the text in content. It extracts entities, dates and the relations between them.\n"
-    "- Asked what was decided or which rule applies: use decision_search first (it lists current "
-    "decisions only), then decision_get or decision_provenance for what a decision replaced and why. "
+    "- Asked what was decided or which rule applies: use decision_search first, sending the user's question in their own words as query, "
+    "not a category or project name (it lists current decisions only), then decision_get or decision_provenance for what a decision replaced and why. "
     "memory_ask answers carry a current-decision record when one matches.\n"
 )
 

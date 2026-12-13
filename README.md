@@ -196,6 +196,8 @@ Hosted mode advertises 35 tools, an explicit allowlist rather than a tier:
 `decision_search` `decision_provenance` `decision_history` `decision_sites` `review_queue_list` `review_queue_settle`
 `whoami` `list_workspaces` `switch_workspace` `switch_team`
 
+`decision_search` takes `query`: send the user's question, or the specific thing they asked about, in their own words, not a category or project name (a category matches only decisions carrying that word). `topic` is the older name for the same value and still works; send one of the two, and if both are sent they must match.
+
 A decision's detail and provenance say “Status: replaced” when a replacement exists. For a scheduled replacement, the site table shows where the earlier rule still applies.
 
 Use `decision_effects` with a saved `decision_id` or unsaved draft `text`. Its text gives the
