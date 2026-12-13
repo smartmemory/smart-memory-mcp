@@ -111,8 +111,8 @@ def test_tool_descriptions_say_when_to_use_them():
 
 
 READ_LINE = (
-    "Asked what was decided or which rule applies: use decision_search first (it lists current "
-    "decisions only), then decision_get or decision_provenance for what a decision replaced and why. "
+    "Asked what was decided or which rule applies: use decision_search first, sending the user's question in their own words as query, "
+    "not a category or project name (it lists current decisions only), then decision_get or decision_provenance for what a decision replaced and why. "
     "memory_ask answers carry a current-decision record when one matches."
 )
 DOES_FIRST = {
