@@ -264,6 +264,26 @@ def _uncertainty_marker(decision: Any) -> str:
 _LIST_STATES = ("active", "superseded", "retracted", "pending")
 
 
+#: Characters of a decision's statement shown in a list, search or conflict row (BUG-PILOT-R4-MISSES-1). The row used to
+#: print the first 100 characters with no mark, so a reader answering from a search saw a cut sentence and could not tell
+#: it was cut (pilot round 4: the "re-asked for anything not in the dump" and "enforced inside each tool" halves of a
+#: loaded decision sat past character 100). A statement up to this size is shown whole; a longer one is cut at a word
+#: and says so, naming the read that has the rest.
+DECISION_ROW_CHARS = 1000
+
+
+def _row_statement(decision: Any) -> str:
+    """The statement as a row shows it: whole when it fits ``DECISION_ROW_CHARS``, else cut at a word and marked."""
+    text = str(_field(decision, "content", "") or "")
+    if len(text) <= DECISION_ROW_CHARS:
+        return text
+    cut = text[:DECISION_ROW_CHARS].rsplit(" ", 1)[0] or text[:DECISION_ROW_CHARS]
+    return (
+        f"{cut} [...cut at {DECISION_ROW_CHARS} of {len(text)} chars; "
+        f"decision_get {_field(decision, 'decision_id')} has the rest]"
+    )
+
+
 def _summary_line(decision: Any) -> str:
     """One list/search row. Shared so both tools cannot drift apart."""
     decision = withheld_view(decision)
@@ -272,7 +292,7 @@ def _summary_line(decision: Any) -> str:
     return with_attribution(
         f"- [{_field(decision, 'decision_id')}] "
         f"({_field(decision, 'decision_type')}, conf={confidence:.2f}): "
-        f"{str(_field(decision, 'content', ''))[:100]}{_uncertainty_marker(decision)}{(' ' + diagnostic) if diagnostic else ''}",
+        f"{_row_statement(decision)}{_uncertainty_marker(decision)}{(' ' + diagnostic) if diagnostic else ''}",
         decision,
     )
 
@@ -1236,7 +1256,7 @@ def register(mcp):
             for c in conflicts:
                 output.append(
                     f"- [{_field(c, 'decision_id')}] ({_field(c, 'decision_type')}): "
-                    f"{str(_field(c, 'content', ''))[:100]}"
+                    f"{_row_statement(c)}"
                 )
             return "\n".join(output)
         except Exception as e:
