@@ -1224,6 +1224,7 @@ class LocalBackend(BackendCapabilities):
             constraints=kwargs.get("constraints") or [],
             recommended_by=kwargs.get("recommended_by"),
             decided_by=kwargs.get("decided_by"),
+            valid_start_time=kwargs.get("valid_start_time"),
             **scoped_options(scope_go_lives=kwargs.get("scope_go_lives")),
         )
         return _decision_dict(decision)

@@ -517,6 +517,7 @@ def register(mcp):
         recommended_by: Optional[str] = None,
         decided_by: Optional[str] = None,
         conflict_choices: Optional[Dict[str, Any]] = None,
+        valid_start_time: Optional[str] = None,
     ) -> ToolResult:
         """Record a decision the user stated, with provenance.
 
@@ -528,6 +529,9 @@ def register(mcp):
         dates. A site falls back to the sponsor until an exact entry activates. A
         decision stored this way can later be reinforced, superseded or checked for
         conflicts; one stored with memory_save may not be.
+        Pass `valid_start_time` (ISO 8601, e.g. "2026-12-10") only when the user said
+        when the decision was made or takes effect; omit it otherwise. A "what is in
+        force now" read follows a replacement only when both sides carry a date.
 
         Every create is checked against the rules in force. If the text contradicts
         one, nothing is recorded and the reply names each rule (id and text) and the
@@ -541,6 +545,8 @@ def register(mcp):
         choices = _conflict_choices(conflict_choices)
         attribution = {"recommended_by": recommended_by, "decided_by": decided_by}
         options.update({k: v for k, v in attribution.items() if v is not None})
+        if valid_start_time is not None:
+            options["valid_start_time"] = valid_start_time
         # CORE-EXPERTISE-1 Phase 1: rejected_alternatives, rationale, constraints
         # capture the "why" structure that makes decisions usable expertise.
         try:

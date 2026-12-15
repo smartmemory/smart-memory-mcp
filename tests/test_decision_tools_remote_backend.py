@@ -495,3 +495,10 @@ def test_supersede_needs_exactly_one_replacement_and_sends_nothing_else(
     )
     assert "Nothing was written" in out
     assert transport.calls == []
+
+
+def test_create_sends_a_stated_start_only_when_given(monkeypatch):
+    for extra, expected in (({"valid_start_time": "2026-12-10"}, "2026-12-10"), ({}, None)):
+        backend, transport = _remote({"decision_id": "dec_v", "decision_type": "inference", "confidence": 0.8})
+        _run("decision_create", backend, monkeypatch, content="kiosk sign is green", **extra)
+        assert transport.calls[0][2]["json"].get("valid_start_time") == expected

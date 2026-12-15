@@ -1692,6 +1692,7 @@ class RemoteBackend(BackendCapabilities):
             "rejected_alternatives",
             "rationale",
             "constraints",
+            "valid_start_time",
         ):
             value = kwargs.get(key)
             if value is not None:

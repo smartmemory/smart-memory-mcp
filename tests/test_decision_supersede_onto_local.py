@@ -24,7 +24,7 @@ class _FakeMCP:
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def lite(tmp_path, monkeypatch):
     from smartmemory.decisions import DecisionManager
     from smartmemory.pipeline.config import PipelineConfig
     from smartmemory.tools.factory import create_lite_memory
@@ -57,8 +57,14 @@ def world(tmp_path, monkeypatch):
             content, valid_start_time=f"2026-12-{day:02d}T00:00:00+00:00"
         ).decision_id
 
-    yield mcp.tools["decision_supersede"], manager, dated
+    yield mcp.tools, manager, dated
     sm.close()
+
+
+@pytest.fixture
+def world(lite):
+    tools, manager, dated = lite
+    return tools["decision_supersede"], manager, dated
 
 
 def _text(result) -> str:
@@ -102,3 +108,14 @@ def test_unknown_replacement_is_not_found(world):
         == f"Decision not found: {old}"
     )
     assert manager.get_decision(old).status == "active"
+
+
+def test_create_takes_a_stated_start_and_omitting_it_states_none(lite):
+    tools, manager, _ = lite
+    dated = _text(tools["decision_create"](content="kiosk sign is green", valid_start_time="2026-12-10"))
+    plain = _text(tools["decision_create"](content="kiosk sign is lit"))
+    firsts = [reply.splitlines()[0] for reply in (dated, plain)]
+    ids = [line.split(": ", 1)[1].strip() for line in firsts if line.startswith("Decision created: ")]
+    assert len(ids) == 2, (dated, plain)
+    assert str(manager.get_decision(ids[0]).valid_start_time).startswith("2026-12-10")
+    assert manager.get_decision(ids[1]).valid_start_time is None
