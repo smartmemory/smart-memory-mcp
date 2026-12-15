@@ -24,6 +24,9 @@ from smartmemory_mcp.tools.common import scoped_options
 from .interface import (
     BackendCapabilities,
     DecisionAlreadyDecided,
+    DecisionReplacementRefused,
+    REPLACEMENT_REFUSAL_CODES,
+    refuse_onto_extras,
     DecisionConflict,
     DecisionConflictCheckUnavailable,
     DecisionReplaceHeld,
@@ -671,6 +674,18 @@ class RemoteBackend(BackendCapabilities):
         body = result.get("body")
         detail = body.get("detail") if isinstance(body, dict) else None
         if isinstance(detail, dict) and detail.get("error_code") == code:
+            return detail
+        return None
+
+    @staticmethod
+    def _conflict_detail_code(result: Any, codes: tuple[str, ...]) -> dict[str, Any] | None:
+        """The 409 ``detail`` of an error result whose ``code`` (CORE-DECISION-CURRENT-BY-TIME-1 refusals) is in
+        ``codes``, else None."""
+        if not isinstance(result, dict) or result.get("status_code") != 409:
+            return None
+        body = result.get("body")
+        detail = body.get("detail") if isinstance(body, dict) else None
+        if isinstance(detail, dict) and detail.get("code") in codes:
             return detail
         return None
 
@@ -1615,7 +1630,13 @@ class RemoteBackend(BackendCapabilities):
         **kwargs: Any,
     ) -> Any:
         """Call a decision route, raising loudly on anything but genuine absence."""
-        result = self._request(method, path, **kwargs)
+        return self._decision_result(method, path, self._request(method, path, **kwargs), none_on_404=none_on_404)
+
+    def _decision_result(self, method: str, path: str, result: Any, *, none_on_404: bool = False) -> Any:
+        """Read a decision route's answer (:meth:`_decision_request`): typed refusals raise, absence is None."""
+        refused = self._conflict_detail_code(result, REPLACEMENT_REFUSAL_CODES)
+        if refused is not None:
+            raise DecisionReplacementRefused(str(refused["code"]), str(refused.get("message") or ""))
         if decided := self._conflict_detail(result, "already_decided"):
             raise DecisionAlreadyDecided(
                 str(decided.get("review_id")),
@@ -1671,6 +1692,7 @@ class RemoteBackend(BackendCapabilities):
             "rejected_alternatives",
             "rationale",
             "constraints",
+            "valid_start_time",
         ):
             value = kwargs.get(key)
             if value is not None:
@@ -1755,7 +1777,7 @@ class RemoteBackend(BackendCapabilities):
     def decision_supersede(
         self,
         decision_id: str,
-        new_content: str,
+        new_content: str | None,
         reason: str,
         new_decision_type: str = "inference",
         new_confidence: float = 0.8,
@@ -1766,8 +1788,29 @@ class RemoteBackend(BackendCapabilities):
         valid_from: str | None = None,
         recommended_by: str | None = None,
         decided_by: str | None = None,
+        replacement_id: str | None = None,
     ) -> dict[str, Any] | None:
         """POST /memory/decisions/{decision_id}/supersede."""
+        if replacement_id is not None:
+            refuse_onto_extras(
+                new_content,
+                new_decision_type,
+                new_confidence,
+                rejected_alternatives=rejected_alternatives,
+                rationale=rationale,
+                constraints=constraints,
+                scope_go_lives=scope_go_lives,
+                valid_from=valid_from,
+                recommended_by=recommended_by,
+                decided_by=decided_by,
+            )
+            path = f"/memory/decisions/{path_id(decision_id, under='/memory/decisions/')}/supersede"
+            result = self._decision_request(
+                "POST", path, none_on_404=True, json={"reason": reason, "replacement_id": replacement_id}
+            )
+            return self._strip_scope(result) if result is not None else None
+        if new_content is None:
+            raise TypeError("decision_supersede needs new_content or replacement_id")
         body: dict[str, Any] = {
             "new_content": new_content,
             "new_decision_type": new_decision_type,

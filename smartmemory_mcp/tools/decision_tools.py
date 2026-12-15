@@ -17,6 +17,7 @@ from mcp.types import ToolAnnotations
 
 from smartmemory_mcp.backends.interface import (
     DecisionAlreadyDecided,
+    DecisionReplacementRefused,
     DecisionConflict,
     DecisionConflictCheckUnavailable,
     DecisionRestoreRefused,
@@ -516,6 +517,7 @@ def register(mcp):
         recommended_by: Optional[str] = None,
         decided_by: Optional[str] = None,
         conflict_choices: Optional[Dict[str, Any]] = None,
+        valid_start_time: Optional[str] = None,
     ) -> ToolResult:
         """Record a decision the user stated, with provenance.
 
@@ -527,6 +529,9 @@ def register(mcp):
         dates. A site falls back to the sponsor until an exact entry activates. A
         decision stored this way can later be reinforced, superseded or checked for
         conflicts; one stored with memory_save may not be.
+        Pass `valid_start_time` (ISO 8601, e.g. "2026-12-10") only when the user said
+        when the decision was made or takes effect; omit it otherwise. A "what is in
+        force now" read follows a replacement only when both sides carry a date.
 
         Every create is checked against the rules in force. If the text contradicts
         one, nothing is recorded and the reply names each rule (id and text) and the
@@ -540,6 +545,8 @@ def register(mcp):
         choices = _conflict_choices(conflict_choices)
         attribution = {"recommended_by": recommended_by, "decided_by": decided_by}
         options.update({k: v for k, v in attribution.items() if v is not None})
+        if valid_start_time is not None:
+            options["valid_start_time"] = valid_start_time
         # CORE-EXPERTISE-1 Phase 1: rejected_alternatives, rationale, constraints
         # capture the "why" structure that makes decisions usable expertise.
         try:
@@ -821,8 +828,9 @@ def register(mcp):
     @graceful
     def decision_supersede(
         decision_id: str,
-        new_content: str,
         reason: str,
+        new_content: Optional[str] = None,
+        replacement_id: Optional[str] = None,
         new_decision_type: str = "inference",
         new_confidence: float = 0.8,
         rejected_alternatives: Optional[List[str]] = None,
@@ -846,7 +854,14 @@ def register(mcp):
         scope_go_lives schedules exact site activation with sponsor fallback. A
         site-only amendment leaves the sponsor and other sites on their prior rule.
         valid_from is the legacy global date and cannot accompany scope_go_lives.
+
+        Send exactly one of new_content (a new replacement) and replacement_id (a decision already
+        saved, for example a newer rule recorded before the older one): with replacement_id the
+        saved decision is linked as it is, and no other replacement field may be sent. It is refused
+        when it is the same decision, no longer current, or started earlier than the old one.
         """
+        if (new_content is None) == (replacement_id is None):
+            return ToolResult(content="Send exactly one of new_content and replacement_id. Nothing was written.")
         options = scoped_options(scope_go_lives=scope_go_lives, valid_from=valid_from)
         attribution = {"recommended_by": recommended_by, "decided_by": decided_by}
         options.update({k: v for k, v in attribution.items() if v is not None})
@@ -856,6 +871,7 @@ def register(mcp):
                 decision_id=decision_id,
                 new_content=new_content,
                 reason=reason,
+                replacement_id=replacement_id,
                 new_decision_type=new_decision_type,
                 new_confidence=new_confidence,
                 rejected_alternatives=rejected_alternatives,
@@ -894,6 +910,10 @@ def register(mcp):
             return write_reply(text, backend, result["new_decision_id"])
         except DecisionAlreadyDecided as e:
             return ToolResult(content=f"already decided: {e.outcome} (review {e.review_id})")
+        except DecisionReplacementRefused as e:
+            return ToolResult(content=f"Replacement refused ({e.code}): {e}. Nothing was written.")
+        except TypeError as e:
+            return ToolResult(content=f"{e}. Nothing was written.")
         except Exception as e:
             logger.error(f"Failed to supersede decision: {e}", exc_info=True)
             raise

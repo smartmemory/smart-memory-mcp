@@ -16,6 +16,8 @@ from .interface import (
     LOCAL_BROKEN_TOOLS,
     BackendCapabilities,
     DecisionAlreadyDecided,
+    DecisionReplacementRefused,
+    refuse_onto_extras,
     DecisionReplaceHeld,
     DecisionRestoreRefused,
     EvidenceRefused,
@@ -1222,6 +1224,7 @@ class LocalBackend(BackendCapabilities):
             constraints=kwargs.get("constraints") or [],
             recommended_by=kwargs.get("recommended_by"),
             decided_by=kwargs.get("decided_by"),
+            valid_start_time=kwargs.get("valid_start_time"),
             **scoped_options(scope_go_lives=kwargs.get("scope_go_lives")),
         )
         return _decision_dict(decision)
@@ -1289,7 +1292,7 @@ class LocalBackend(BackendCapabilities):
     def decision_supersede(
         self,
         decision_id: str,
-        new_content: str,
+        new_content: str | None,
         reason: str,
         new_decision_type: str = "inference",
         new_confidence: float = 0.8,
@@ -1300,11 +1303,27 @@ class LocalBackend(BackendCapabilities):
         valid_from: str | None = None,
         recommended_by: str | None = None,
         decided_by: str | None = None,
+        replacement_id: str | None = None,
     ) -> dict[str, Any] | None:
         from smartmemory.models.decision import Decision
 
+        if replacement_id is not None:
+            refuse_onto_extras(
+                new_content,
+                new_decision_type,
+                new_confidence,
+                rejected_alternatives=rejected_alternatives,
+                rationale=rationale,
+                constraints=constraints,
+                scope_go_lives=scope_go_lives,
+                valid_from=valid_from,
+                recommended_by=recommended_by,
+                decided_by=decided_by,
+            )
+        elif new_content is None:
+            raise TypeError("decision_supersede needs new_content or replacement_id")
         options = scoped_options(scope_go_lives=scope_go_lives, valid_from=valid_from)
-        new_decision = Decision(
+        new_decision = None if replacement_id is not None else Decision(
             content=new_content,
             decision_type=new_decision_type,
             confidence=new_confidence,
@@ -1312,16 +1331,24 @@ class LocalBackend(BackendCapabilities):
             decided_by=decided_by,
         )
         try:
-            result = self._decision_manager().supersede(
-                decision_id,
-                new_decision,
-                reason=reason,
-                rejected_alternatives=rejected_alternatives,
-                rationale=rationale,
-                constraints=constraints,
-                **options,
-            )
-        except ValueError as error:
+            if replacement_id is not None:
+                # CORE-DECISION-CURRENT-BY-TIME-1: the saved decision is linked as the replacement, never rewritten.
+                result = self._decision_manager().supersede_onto(decision_id, replacement_id, reason)
+            else:
+                result = self._decision_manager().supersede(
+                    decision_id,
+                    new_decision,
+                    reason=reason,
+                    rejected_alternatives=rejected_alternatives,
+                    rationale=rationale,
+                    constraints=constraints,
+                    **options,
+                )
+        except Exception as error:
+            if type(error).__name__ == "ReplacementRefused":
+                raise DecisionReplacementRefused(getattr(error, "code", "refused"), str(error)) from error
+            if not isinstance(error, ValueError):
+                raise
             # Only actual missing IDs are absence. Typed schedule/conflict errors escape.
             if type(error) is ValueError and str(error).startswith(
                 "Decision not found:"
