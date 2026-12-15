@@ -414,3 +414,84 @@ def test_an_empty_response_body_is_an_error_not_a_success(monkeypatch):
     backend, _ = _remote(None)
     with pytest.raises(RuntimeError, match="empty response"):
         _run("decision_create", backend, monkeypatch, content="x")
+
+
+# --- CORE-DECISION-CURRENT-BY-TIME-1: replace onto a decision already saved ----------------------------------------
+
+
+def test_supersede_onto_a_saved_decision_posts_only_reason_and_id(monkeypatch):
+    backend, transport = _remote(
+        {"old_decision_id": "dec_1", "new_decision_id": "dec_2", "status": "superseded"}
+    )
+    out = _run(
+        "decision_supersede",
+        backend,
+        monkeypatch,
+        decision_id="dec_1",
+        reason="saved first",
+        replacement_id="dec_2",
+    )
+    method, path, kwargs = transport.calls[0]
+    assert (method, path) == ("POST", "/memory/decisions/dec_1/supersede")
+    assert kwargs["json"] == {"reason": "saved first", "replacement_id": "dec_2"}
+    assert out == "Decision dec_1 superseded.\nNew decision: dec_2"
+
+
+@pytest.mark.parametrize(
+    "code", ["same_record", "replacement_not_current", "replacement_older"]
+)
+def test_supersede_onto_a_refused_replacement_says_why(monkeypatch, code):
+    refusal = {
+        "error": "conflict",
+        "status_code": 409,
+        "body": {"detail": {"code": code, "message": "nothing was written"}},
+    }
+    backend, _ = _remote(refusal)
+    out = _run(
+        "decision_supersede",
+        backend,
+        monkeypatch,
+        decision_id="dec_1",
+        reason="r",
+        replacement_id="dec_2",
+    )
+    assert out.startswith(f"Replacement refused ({code})")
+
+
+def test_supersede_onto_an_unreadable_replacement_is_not_found(monkeypatch):
+    backend, _ = _remote(
+        {"error": "API error 404: Decision not found: dec_2", "status_code": 404}
+    )
+    out = _run(
+        "decision_supersede",
+        backend,
+        monkeypatch,
+        decision_id="dec_1",
+        reason="r",
+        replacement_id="dec_2",
+    )
+    assert out == "Decision not found: dec_1"
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"new_content": "x", "replacement_id": "dec_2"},
+        {},
+        {"replacement_id": "dec_2", "rationale": "why"},
+    ],
+)
+def test_supersede_needs_exactly_one_replacement_and_sends_nothing_else(
+    monkeypatch, kwargs
+):
+    backend, transport = _remote({})
+    out = _run(
+        "decision_supersede",
+        backend,
+        monkeypatch,
+        decision_id="dec_1",
+        reason="r",
+        **kwargs,
+    )
+    assert "Nothing was written" in out
+    assert transport.calls == []

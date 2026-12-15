@@ -36,6 +36,31 @@ class DecisionRestoreRefused(ValueError):
         self.newer_decision_id = newer_decision_id
 
 
+class DecisionReplacementRefused(ValueError):
+    """CORE-DECISION-CURRENT-BY-TIME-1: a saved decision named as the replacement cannot take the old one's place;
+    nothing was written. ``code`` is ``same_record``, ``replacement_not_current`` or ``replacement_older`` (an
+    unreadable or unknown replacement is "not found", None)."""
+
+    def __init__(self, code: str, message: str = ""):
+        super().__init__(message or code)
+        self.code = code
+
+
+#: The answer codes the supersede route gives a refused saved replacement (409 ``{"code", "message"}``).
+REPLACEMENT_REFUSAL_CODES = ("same_record", "replacement_not_current", "replacement_older")
+
+
+def refuse_onto_extras(new_content: Any, new_decision_type: str, new_confidence: float, **fields: Any) -> None:
+    """Refuse a replacement field sent with ``replacement_id``: the saved decision is linked as it is."""
+    extra = sorted(name for name, value in fields.items() if value is not None)
+    if new_content is not None:
+        extra.insert(0, "new_content")
+    if new_decision_type != "inference" or new_confidence != 0.8:
+        extra.append("new_decision_type/new_confidence")
+    if extra:
+        raise TypeError(f"replacement_id names a saved decision; drop {', '.join(extra)}")
+
+
 class DecisionAlreadyDecided(ValueError):
     """A re-sent decision change whose review is already settled: nothing is held, the outcome stands.
 
@@ -431,7 +456,7 @@ class MemoryBackend(Protocol):
     def decision_supersede(
         self,
         decision_id: str,
-        new_content: str,
+        new_content: str | None,
         reason: str,
         new_decision_type: str = "inference",
         new_confidence: float = 0.8,
@@ -442,8 +467,12 @@ class MemoryBackend(Protocol):
         valid_from: str | None = None,
         recommended_by: str | None = None,
         decided_by: str | None = None,
+        replacement_id: str | None = None,
     ) -> dict[str, Any] | None:
-        """{old_decision_id, new_decision_id, status}, or None when absent."""
+        """{old_decision_id, new_decision_id, status}, or None when absent. With ``replacement_id`` (a decision already
+        saved, CORE-DECISION-CURRENT-BY-TIME-1) it is linked, never rewritten: ``new_content`` is None and no replacement
+        field is given (else ``TypeError``, :func:`refuse_onto_extras`); a refusal raises
+        :class:`DecisionReplacementRefused`."""
         ...
 
     def decision_retract(self, decision_id: str, reason: str) -> dict[str, Any] | None:
