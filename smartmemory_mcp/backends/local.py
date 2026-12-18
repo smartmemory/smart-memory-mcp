@@ -64,6 +64,23 @@ class _FrozenListPage(list):
         self.partial = partial
 
 
+def held_edit_message(result: Any) -> str | None:
+    """The tool answer for an edit the workspace holds for review (WS-NOTE-EDIT-REVIEW-1), else ``None``.
+
+    Core's ``edit_item`` (and the service's PATCH 202 body) answer ``{"status": "held_for_review", "review_id",
+    "item_id"}``: nothing was written, so no caller may report "Updated" for it.
+    """
+    if not isinstance(result, dict) or result.get("status") != "held_for_review":
+        return None
+    item_id = result.get("item_id") or "the note"
+    review_id = result.get("review_id")
+    review = f" (review {review_id})" if review_id else ""
+    return (
+        f"Sent for review: {item_id}{review}; "
+        "the note is unchanged until a person approves it"
+    )
+
+
 class SaveReturnUnavailable(RuntimeError):
     """Core returned a save receipt but the installed wrapper cannot read it. No id was inferred."""
 
@@ -376,7 +393,9 @@ class LocalBackend(BackendCapabilities):
         write_mode: str | None = None,
         **kwargs: Any,
     ) -> str:
-        """Update an existing memory via the canonical update_properties path.
+        """Update an existing memory through core's ``edit_item`` (WS-NOTE-EDIT-REVIEW-1): the
+        ``update_properties`` write, except that a workspace holding note edits for review answers
+        "Sent for review" and writes nothing.
 
         See CORE-CRUD-UPDATE-1 contract: `properties` takes precedence over the
         content/metadata conveniences; `write_mode` is "merge" (default) or
@@ -415,7 +434,19 @@ class LocalBackend(BackendCapabilities):
         if not props:
             return "At least one of 'content', 'metadata', or 'properties' must be provided"
 
-        self._mem.update_properties(item_id, props, write_mode=write_mode)
+        edit_item = getattr(self._mem, "edit_item", None)
+        if edit_item is None:
+            # An older core has no review hold: say so, never silently skip the check (no silent degradation).
+            log.warning(
+                "update %s: this core has no edit_item, so a workspace review hold on note edits is not "
+                "checked and the edit goes in at once; upgrade smartmemory-core",
+                item_id,
+            )
+            self._mem.update_properties(item_id, props, write_mode=write_mode)
+            return f"Updated: {item_id}"
+        result = edit_item(item_id, props, write_mode=write_mode)
+        if (held := held_edit_message(result)) is not None:
+            return held
         return f"Updated: {item_id}"
 
     def supersede(

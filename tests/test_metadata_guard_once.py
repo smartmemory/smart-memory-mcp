@@ -150,6 +150,10 @@ class _Mem:
     def update_properties(self, item_id, props, write_mode=None):
         self.written = props
 
+    def edit_item(self, item_id, props, write_mode=None):
+        # WS-NOTE-EDIT-REVIEW-SDK-1: the local backend writes through core's edit_item.
+        self.written = props
+
 
 @pytest.mark.parametrize("typed", [False, True])
 @pytest.mark.parametrize("metadata", BAD)
