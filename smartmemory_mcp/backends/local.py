@@ -375,8 +375,11 @@ class LocalBackend(BackendCapabilities):
         properties: dict | None = None,
         write_mode: str | None = None,
         **kwargs: Any,
-    ) -> str:
-        """Update an existing memory via the canonical update_properties path.
+    ) -> str | dict[str, Any]:
+        """Update an existing memory through core's ``edit_item`` (WS-NOTE-EDIT-REVIEW-1): the
+        ``update_properties`` write, except that a workspace holding note edits for review writes nothing and
+        this returns core's ``{"status": "held_for_review", "review_id", "item_id"}`` dictionary, as the remote
+        backend returns the service's 202 body. ``memory_update`` words it for the caller.
 
         See CORE-CRUD-UPDATE-1 contract: `properties` takes precedence over the
         content/metadata conveniences; `write_mode` is "merge" (default) or
@@ -415,7 +418,19 @@ class LocalBackend(BackendCapabilities):
         if not props:
             return "At least one of 'content', 'metadata', or 'properties' must be provided"
 
-        self._mem.update_properties(item_id, props, write_mode=write_mode)
+        edit_item = getattr(self._mem, "edit_item", None)
+        if edit_item is None:
+            # An older core has no review hold: say so, never silently skip the check (no silent degradation).
+            log.warning(
+                "update %s: this core has no edit_item, so a workspace review hold on note edits is not "
+                "checked and the edit goes in at once; upgrade smartmemory-core",
+                item_id,
+            )
+            self._mem.update_properties(item_id, props, write_mode=write_mode)
+            return f"Updated: {item_id}"
+        result = edit_item(item_id, props, write_mode=write_mode)
+        if isinstance(result, dict) and result.get("status") == "held_for_review":
+            return result
         return f"Updated: {item_id}"
 
     def supersede(

@@ -1044,6 +1044,8 @@ class RemoteBackend(BackendCapabilities):
         for key in ("content", "metadata", "properties", "write_mode", "memory_type"):
             if key in kwargs:
                 body[key] = kwargs[key]
+        # WS-NOTE-EDIT-REVIEW-1: a held edit (202) is the body as is (``status: held_for_review``), and a 503
+        # review_setting_unavailable arrives as {"error": "API error 503: ..."}; neither wrote anything.
         return (
             self._request(
                 "PATCH",
