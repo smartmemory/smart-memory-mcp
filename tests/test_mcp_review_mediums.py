@@ -9,10 +9,7 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 from smartmemory_mcp.backends import remote
-from smartmemory_mcp.hosted.ratelimit import (
-    REGISTER_PER_IP_PER_HOUR,
-    HostedRateLimit,
-)
+from smartmemory_mcp.hosted.ratelimit import HostedRateLimit
 from smartmemory_mcp.tools import dev_tools, portability_tools
 
 from ._hosted_fixtures import hosted_config
@@ -94,7 +91,7 @@ def test_m2_one_caller_cannot_use_up_the_shared_registration_budget():
             return admitted, other.status_code
 
     admitted, other = asyncio.run(run())
-    assert admitted <= REGISTER_PER_IP_PER_HOUR
+    assert admitted <= 30  # the per-caller hourly budget
     assert other == 200
 
 
