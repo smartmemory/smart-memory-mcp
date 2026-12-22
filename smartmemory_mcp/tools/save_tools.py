@@ -175,8 +175,10 @@ def _wait_kwargs(backend: Any, wait: Optional[str], *, raw: bool) -> Dict[str, A
     return {"wait": wait}
 
 
-#: A document the service already holds adds no new chunks and is still a fine save.
-_DEDUP_DOCUMENT_STATUSES = frozenset({"duplicate", "unchanged", "exists", "existing"})
+#: Producer statuses that legitimately add no new chunks and are still a fine save. ``existing`` and ``resumed`` are
+#: core's own words (``DocumentSaveBackend.ingest_document_sync``: smart_memory.py, document_save.py); ``duplicate``,
+#: ``unchanged`` and ``exists`` are the older/service spellings. Only ``ingested`` (or no status) with 0 chunks is empty.
+_DEDUP_DOCUMENT_STATUSES = frozenset({"existing", "resumed", "duplicate", "unchanged", "exists"})
 
 
 def _nothing_stored(noun: str, fields: Dict[str, Any], extra: Dict[str, Any]) -> ToolResult:
