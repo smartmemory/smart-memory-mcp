@@ -108,7 +108,10 @@ def test_remote_export_routes_archive_and_passes_active_backend(tmp_path: Path) 
     count = portability_tools._export_okf(backend, archive_path)
 
     assert count == 1
-    backend.export_okf.assert_called_once_with(str(archive_path))
+    # Downloaded beside the destination, which is written only once the archive was read back.
+    (downloaded,), _ = backend.export_okf.call_args
+    assert Path(downloaded).name == archive_path.name
+    assert Path(downloaded) != archive_path and archive_path.is_file()
 
 
 def test_remote_export_can_expand_to_bundle_directory(tmp_path: Path) -> None:

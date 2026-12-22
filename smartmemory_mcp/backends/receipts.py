@@ -79,6 +79,20 @@ def _summary(subject_id: str, wire: Mapping[str, Any]) -> str:
     return f"{subject_id} ({badge})"
 
 
+def unconfirmed_save(result: Mapping[str, Any]) -> str | None:
+    """What to say when a save's error reply does not show that nothing was stored (any 5xx), else ``None``.
+
+    A 4xx is a refusal and a request that never left is a failure. After a 5xx the service may have stored the item.
+    """
+    status = result.get("status_code")
+    if not isinstance(status, int) or status < 500:
+        return None
+    return (
+        f"save not confirmed: {result.get('error')}. It may have been saved. "
+        "Check memory_search before retrying, to avoid a duplicate."
+    )
+
+
 def read_wire_save(result: Any, *, op: str) -> SaveReturn:
     """Receipt-or-legacy view of one service save response (see the module docstring)."""
     if not isinstance(result, Mapping) or "schema_version" not in result:

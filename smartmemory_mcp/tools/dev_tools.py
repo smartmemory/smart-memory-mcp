@@ -7,7 +7,7 @@ from typing import List, Optional
 from mcp.types import ToolAnnotations
 
 from ..backends.models import none_found, partial_note, partial_reasons
-from ..backends.receipts import read_wire_save
+from ..backends.receipts import read_wire_save, unconfirmed_save
 from .common import get_backend, graceful, read_metadata
 
 logger = logging.getLogger(__name__)
@@ -33,6 +33,9 @@ def _saved_id(result, what: str) -> tuple[str, Optional[str]]:
                 f"{what} held: {result.get('reason')}. Details: {result.get('reasons', [])}",
             )
         if error := result.get("error"):
+            if unclear := unconfirmed_save(result):
+                logger.warning("%s save is unconfirmed: %s", what, error)
+                return "", f"{what} {unclear}"
             logger.warning("%s was not saved: %s", what, error)
             return "", f"{what} NOT saved: {error}"
         if "schema_version" in result:

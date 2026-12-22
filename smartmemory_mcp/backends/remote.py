@@ -36,7 +36,6 @@ from .interface import (
 from .local import SaveReturn
 from .models import CodeIngestResult, MemoryResult, normalize_item, normalize_items
 from .path_guard import path_id
-from .atomic import replacing
 from .receipts import read_wire_save
 from smartmemory_mcp.workspace_select import SwitchResult, refuse, resolve_workspace
 
@@ -180,7 +179,7 @@ class WriteOutcomeUnknown(RuntimeError):
 
     def __init__(self):
         super().__init__(
-            "SmartMemory write outcome is unconfirmed: the connection ended before a receipt arrived. "
+            "SmartMemory write outcome is unconfirmed: no readable receipt arrived. "
             "The memory may have been saved, or the change applied. Check memory_search or memory_list "
             "(or the matching read tool) before retrying, to avoid a duplicate."
         )
@@ -368,7 +367,9 @@ class RemoteBackend(BackendCapabilities):
             httpx.WriteTimeout,
             httpx.ReadError,
             httpx.WriteError,
+            httpx.CloseError,
             httpx.RemoteProtocolError,
+            httpx.DecodingError,  # httpx decodes the body inside the call: the service had already answered
         ) as exc:
             if is_write:
                 raise _outcome_unknown(method, path, type(exc).__name__) from None
@@ -657,13 +658,20 @@ class RemoteBackend(BackendCapabilities):
         return str(self._session.get("team_id", ""))
 
     def export_okf(self, archive_path: str, workspace_id: Any = LIVE_PICK) -> None:
-        """Stream a workspace's OKF archive to disk.
+        """Stream a workspace's OKF archive to a new file.
+
+        Never writes over an existing file: only the caller can tell whether the archive is usable, so it downloads
+        beside the old one, checks, then replaces (``portability_tools._export_okf``). A failed download is removed.
 
         By default the live pick. A caller that parked a workspace pins the export to it: a str sends that id, None
         sends no `X-Workspace-Id` (the service decides), so a `switch_workspace` that commits mid-export cannot
         change what is read.
         """
         destination = Path(archive_path)
+        if destination.exists():
+            raise FileExistsError(
+                f"Refused to download over an existing file: {destination}"
+            )
         destination.parent.mkdir(parents=True, exist_ok=True)
         if workspace_id is LIVE_PICK:
             headers = self._headers(workspace_id=self.active_workspace_id)
@@ -671,23 +679,27 @@ class RemoteBackend(BackendCapabilities):
             headers = self._headers(workspace_id or None)
             if not workspace_id:
                 headers.pop("X-Workspace-Id", None)
-        with replacing(destination) as partial:
-            with httpx.stream(
-                "GET",
-                f"{self._api_url}/memory/okf/export",
-                headers=headers,
-                timeout=120,
-            ) as response:
+        with httpx.stream(
+            "GET",
+            f"{self._api_url}/memory/okf/export",
+            headers=headers,
+            timeout=120,
+        ) as response:
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                response.read()  # a streamed error body is unreadable until read
+                raise RuntimeError(
+                    f"API error {exc.response.status_code}: {exc.response.text}"
+                ) from exc
+            with destination.open("xb") as handle:
                 try:
-                    response.raise_for_status()
-                except httpx.HTTPStatusError as exc:
-                    response.read()  # a streamed error body is unreadable until read
-                    raise RuntimeError(
-                        f"API error {exc.response.status_code}: {exc.response.text}"
-                    ) from exc
-                with partial.open("wb") as handle:
                     for chunk in response.iter_bytes():
                         handle.write(chunk)
+                except BaseException:
+                    handle.close()
+                    destination.unlink(missing_ok=True)
+                    raise
 
     def import_okf(self, archive_path: str) -> dict[str, Any]:
         """Upload an OKF archive into the active workspace."""
@@ -748,6 +760,11 @@ class RemoteBackend(BackendCapabilities):
         if isinstance(result, dict) and "error" in result:
             return result["error"]
         return None
+
+    @staticmethod
+    def _save_error(result: dict[str, Any]) -> dict[str, Any]:
+        """A save's error dict, keeping the HTTP status so a tool can tell a refusal from an unclear answer."""
+        return {k: result[k] for k in ("error", "status_code") if k in result}
 
     # --- Auth --------------------------------------------------------------------
 
@@ -1339,8 +1356,8 @@ class RemoteBackend(BackendCapabilities):
         if (wait := save_wait(kwargs)) is not None:
             body["wait"] = wait
         result = self._request("POST", "/memory/ingest", timeout=120, json=body)
-        if err := self._fmt_error(result):
-            return {"error": err}
+        if self._fmt_error(result):
+            return self._save_error(result)
         return result or {}
 
     def ingest_conversation_sync(
@@ -1373,8 +1390,8 @@ class RemoteBackend(BackendCapabilities):
         result = self._request(
             "POST", "/memory/ingest/conversation", timeout=300, json=body
         )
-        if err := self._fmt_error(result):
-            return {"error": err}
+        if self._fmt_error(result):
+            return self._save_error(result)
         return result or {}
 
     def clear_user_memories(self, **kwargs: Any) -> dict[str, Any]:
