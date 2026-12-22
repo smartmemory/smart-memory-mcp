@@ -46,9 +46,17 @@ def _local(answer):
     return backend
 
 
-def test_local_held_edit_says_sent_for_review():
+def _tool_answer(monkeypatch, backend):
+    registrar = _Registrar()
+    memory_tools.register_pro(registrar)
+    monkeypatch.setattr(memory_tools, "get_backend", lambda: backend)
+    monkeypatch.setattr(memory_tools, "target_workspace", lambda backend: "ws-1")
+    return registrar.functions["memory_update"]("note-1", content="opens at 9")
+
+
+def test_local_held_edit_returns_the_held_dictionary():
     backend = _local(dict(HELD))
-    assert backend.update("note-1", content="opens at 9") == SENT
+    assert backend.update("note-1", content="opens at 9") == HELD
     assert backend._mem.edits == [("note-1", {"content": "opens at 9"}, None)]
     assert backend._mem.direct_writes == []  # goes through edit_item, never update_properties
 
@@ -92,9 +100,9 @@ def _remote(monkeypatch, status, body):
     return backend
 
 
-def test_remote_202_says_sent_for_review(monkeypatch):
+def test_remote_202_returns_the_held_dictionary(monkeypatch):
     backend = _remote(monkeypatch, 202, {**HELD, "user_id": "u1"})
-    assert backend.update("note-1", content="opens at 9") == SENT
+    assert backend.update("note-1", content="opens at 9") == {**HELD, "user_id": "u1"}
 
 
 def test_remote_200_is_unchanged(monkeypatch):
@@ -109,10 +117,11 @@ def test_remote_503_is_an_error_never_updated(monkeypatch):
     assert isinstance(result, dict) and "503" in result["error"]
 
 
-def test_memory_update_tool_passes_the_held_sentence_through(monkeypatch):
-    registrar = _Registrar()
-    memory_tools.register_pro(registrar)
-    monkeypatch.setattr(memory_tools, "get_backend", lambda: _local(dict(HELD)))
-    monkeypatch.setattr(memory_tools, "target_workspace", lambda backend: None)
-    out = registrar.functions["memory_update"]("note-1", content="opens at 9")
-    assert "Sent for review: note-1" in out and "Updated" not in out
+def test_memory_update_tool_words_a_local_held_edit(monkeypatch):
+    out = _tool_answer(monkeypatch, _local(dict(HELD)))
+    assert out == f"{SENT}\nWorkspace: ws-1"
+
+
+def test_memory_update_tool_words_a_remote_held_edit(monkeypatch):
+    out = _tool_answer(monkeypatch, _remote(monkeypatch, 202, {**HELD, "user_id": "u1"}))
+    assert out == f"{SENT}\nWorkspace: ws-1"

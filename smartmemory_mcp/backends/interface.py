@@ -152,8 +152,12 @@ class MemoryBackend(Protocol):
         """Get a single memory by ID."""
         ...
 
-    def update(self, item_id: str, **kwargs: Any) -> dict[str, Any]:
-        """Update a memory item."""
+    def update(self, item_id: str, **kwargs: Any) -> str | dict[str, Any]:
+        """Update a memory item.
+
+        An edit held for review is ``{"status": "held_for_review", "review_id", "item_id"}`` from every backend:
+        nothing was written. An applied edit is the backend's own answer (local: text, remote: the service body).
+        """
         ...
 
     def supersede(

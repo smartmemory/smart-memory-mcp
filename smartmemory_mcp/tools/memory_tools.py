@@ -1181,6 +1181,23 @@ def register_free(mcp):
         )
 
 
+def _held_edit_message(result: Any) -> str | None:
+    """The ``memory_update`` answer for an edit the workspace holds for review (WS-NOTE-EDIT-REVIEW-1), else ``None``.
+
+    Both backends return ``{"status": "held_for_review", "review_id", "item_id"}`` then: nothing was written, so
+    the answer must never say "Updated".
+    """
+    if not isinstance(result, dict) or result.get("status") != "held_for_review":
+        return None
+    item_id = result.get("item_id") or "the note"
+    review_id = result.get("review_id")
+    review = f" (review {review_id})" if review_id else ""
+    return (
+        f"Sent for review: {item_id}{review}; "
+        "the note is unchanged until a person approves it"
+    )
+
+
 # ---------------------------------------------------------------------------
 # PRO tier tools (9)
 # ---------------------------------------------------------------------------
@@ -1229,9 +1246,10 @@ def register_pro(mcp):
             properties=properties,
             write_mode=write_mode,
         )
-        return name_workspace(
-            str(result) if result else f"Updated: {item_id}", workspace
+        answer = _held_edit_message(result) or (
+            str(result) if result else f"Updated: {item_id}"
         )
+        return name_workspace(answer, workspace)
 
     @mcp.tool(
         title="Supersede a memory",

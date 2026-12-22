@@ -33,7 +33,7 @@ from .interface import (
     DecisionRestoreRefused,
     EvidenceRefused,
 )
-from .local import SaveReturn, held_edit_message
+from .local import SaveReturn
 from .models import CodeIngestResult, MemoryResult, normalize_item, normalize_items
 from .path_guard import path_id
 from .receipts import read_wire_save
@@ -1044,7 +1044,9 @@ class RemoteBackend(BackendCapabilities):
         for key in ("content", "metadata", "properties", "write_mode", "memory_type"):
             if key in kwargs:
                 body[key] = kwargs[key]
-        result = (
+        # WS-NOTE-EDIT-REVIEW-1: a held edit (202) is the body as is (``status: held_for_review``), and a 503
+        # review_setting_unavailable arrives as {"error": "API error 503: ..."}; neither wrote anything.
+        return (
             self._request(
                 "PATCH",
                 f"/memory/{path_id(item_id, under='/memory/')}",
@@ -1053,9 +1055,6 @@ class RemoteBackend(BackendCapabilities):
             )
             or {}
         )
-        # WS-NOTE-EDIT-REVIEW-1: the 202 held answer is the same sentence the local backend gives, never "Updated".
-        # A 503 review_setting_unavailable arrives as {"error": "API error 503: ..."} (nothing was written).
-        return held_edit_message(result) or result
 
     def supersede(
         self, item_id: str, content: str, reason: str, **kwargs: Any

@@ -64,23 +64,6 @@ class _FrozenListPage(list):
         self.partial = partial
 
 
-def held_edit_message(result: Any) -> str | None:
-    """The tool answer for an edit the workspace holds for review (WS-NOTE-EDIT-REVIEW-1), else ``None``.
-
-    Core's ``edit_item`` (and the service's PATCH 202 body) answer ``{"status": "held_for_review", "review_id",
-    "item_id"}``: nothing was written, so no caller may report "Updated" for it.
-    """
-    if not isinstance(result, dict) or result.get("status") != "held_for_review":
-        return None
-    item_id = result.get("item_id") or "the note"
-    review_id = result.get("review_id")
-    review = f" (review {review_id})" if review_id else ""
-    return (
-        f"Sent for review: {item_id}{review}; "
-        "the note is unchanged until a person approves it"
-    )
-
-
 class SaveReturnUnavailable(RuntimeError):
     """Core returned a save receipt but the installed wrapper cannot read it. No id was inferred."""
 
@@ -392,10 +375,11 @@ class LocalBackend(BackendCapabilities):
         properties: dict | None = None,
         write_mode: str | None = None,
         **kwargs: Any,
-    ) -> str:
+    ) -> str | dict[str, Any]:
         """Update an existing memory through core's ``edit_item`` (WS-NOTE-EDIT-REVIEW-1): the
-        ``update_properties`` write, except that a workspace holding note edits for review answers
-        "Sent for review" and writes nothing.
+        ``update_properties`` write, except that a workspace holding note edits for review writes nothing and
+        this returns core's ``{"status": "held_for_review", "review_id", "item_id"}`` dictionary, as the remote
+        backend returns the service's 202 body. ``memory_update`` words it for the caller.
 
         See CORE-CRUD-UPDATE-1 contract: `properties` takes precedence over the
         content/metadata conveniences; `write_mode` is "merge" (default) or
@@ -445,8 +429,8 @@ class LocalBackend(BackendCapabilities):
             self._mem.update_properties(item_id, props, write_mode=write_mode)
             return f"Updated: {item_id}"
         result = edit_item(item_id, props, write_mode=write_mode)
-        if (held := held_edit_message(result)) is not None:
-            return held
+        if isinstance(result, dict) and result.get("status") == "held_for_review":
+            return result
         return f"Updated: {item_id}"
 
     def supersede(
