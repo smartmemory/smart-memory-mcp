@@ -720,9 +720,7 @@ class RemoteBackend(BackendCapabilities):
         return None
 
     @staticmethod
-    def _conflict_detail_code(
-        result: Any, codes: tuple[str, ...]
-    ) -> dict[str, Any] | None:
+    def _conflict_detail_code(result: Any, codes: tuple[str, ...]) -> dict[str, Any] | None:
         """The 409 ``detail`` of an error result whose ``code`` (CORE-DECISION-CURRENT-BY-TIME-1 refusals) is in
         ``codes``, else None."""
         if not isinstance(result, dict) or result.get("status_code") != 409:
@@ -1674,19 +1672,13 @@ class RemoteBackend(BackendCapabilities):
         **kwargs: Any,
     ) -> Any:
         """Call a decision route, raising loudly on anything but genuine absence."""
-        return self._decision_result(
-            method, path, self._request(method, path, **kwargs), none_on_404=none_on_404
-        )
+        return self._decision_result(method, path, self._request(method, path, **kwargs), none_on_404=none_on_404)
 
-    def _decision_result(
-        self, method: str, path: str, result: Any, *, none_on_404: bool = False
-    ) -> Any:
+    def _decision_result(self, method: str, path: str, result: Any, *, none_on_404: bool = False) -> Any:
         """Read a decision route's answer (:meth:`_decision_request`): typed refusals raise, absence is None."""
         refused = self._conflict_detail_code(result, REPLACEMENT_REFUSAL_CODES)
         if refused is not None:
-            raise DecisionReplacementRefused(
-                str(refused["code"]), str(refused.get("message") or "")
-            )
+            raise DecisionReplacementRefused(str(refused["code"]), str(refused.get("message") or ""))
         if decided := self._conflict_detail(result, "already_decided"):
             raise DecisionAlreadyDecided(
                 str(decided.get("review_id")),
@@ -1701,13 +1693,9 @@ class RemoteBackend(BackendCapabilities):
                 list(conflict.get("choices") or []),
             )
         if down := self._error_detail(result, "decision_conflict_check_unavailable"):
-            raise DecisionConflictCheckUnavailable(
-                str(down.get("message") or ""), down.get("check_error")
-            )
+            raise DecisionConflictCheckUnavailable(str(down.get("message") or ""), down.get("check_error"))
         if bad := self._error_detail(result, "invalid_conflict_choice"):
-            raise ValueError(
-                str(bad.get("message") or "invalid conflict choice; nothing was saved")
-            )
+            raise ValueError(str(bad.get("message") or "invalid conflict choice; nothing was saved"))
         if err := self._fmt_error(result):
             status = result.get("status_code")
             if none_on_404 and (
@@ -1764,9 +1752,7 @@ class RemoteBackend(BackendCapabilities):
         return self._decision_request("GET", path)
 
     def decision_effects_preview(self, text: str) -> dict[str, Any]:
-        return self._decision_request(
-            "POST", "/memory/decisions/effects/preview", json={"text": text}
-        )
+        return self._decision_request("POST", "/memory/decisions/effects/preview", json={"text": text})
 
     def decision_get(
         self,
@@ -1862,10 +1848,7 @@ class RemoteBackend(BackendCapabilities):
             )
             path = f"/memory/decisions/{path_id(decision_id, under='/memory/decisions/')}/supersede"
             result = self._decision_request(
-                "POST",
-                path,
-                none_on_404=True,
-                json={"reason": reason, "replacement_id": replacement_id},
+                "POST", path, none_on_404=True, json={"reason": reason, "replacement_id": replacement_id}
             )
             return self._strip_scope(result) if result is not None else None
         if new_content is None:
