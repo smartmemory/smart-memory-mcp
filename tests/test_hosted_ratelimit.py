@@ -120,16 +120,17 @@ def test_the_register_window_reopens() -> None:
 def test_the_global_register_budget_is_shared_across_ips_and_warns(caplog) -> None:
     """The per-IP cap alone is useless against a flood from many addresses; the
     global ceiling is what protects the client store."""
-    clock = _Clock()
-    app = _bare_app(clock=clock)
+    app = _bare_app(cfg=hosted_config(trust_proxy=True))
 
     async def body(client):
         statuses = []
         for index in range(REGISTER_GLOBAL_PER_HOUR + 1):
-            # A fresh minute for every 10 requests, so the per-IP cap never fires.
-            if index % REGISTER_PER_IP_PER_MINUTE == 0:
-                clock.advance(61)
-            statuses.append((await client.post("/register", json={})).status_code)
+            # A new caller every 10 requests, so no per-IP cap fires.
+            caller = f"198.51.100.{index // REGISTER_PER_IP_PER_MINUTE}"
+            response = await client.post(
+                "/register", json={}, headers={"X-Forwarded-For": caller}
+            )
+            statuses.append(response.status_code)
         return statuses
 
     with caplog.at_level(logging.WARNING):
@@ -139,7 +140,7 @@ def test_the_global_register_budget_is_shared_across_ips_and_warns(caplog) -> No
     assert statuses.count(200) == REGISTER_GLOBAL_PER_HOUR
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
     assert warnings, "exhausting the global budget must log at WARNING"
-    assert any("203.0.113.7" in r.getMessage() for r in warnings)
+    assert any("198.51.100." in r.getMessage() for r in warnings)
 
 
 @pytest.mark.parametrize(
@@ -244,7 +245,7 @@ def test_forwarded_for_is_ignored_unless_the_proxy_is_trusted() -> None:
     )
 
     assert untrusted == "203.0.113.7"  # the real peer
-    assert trusted == "198.51.100.9"  # the client Caddy reports
+    assert trusted == "203.0.113.1"  # what our proxy appended, not what the caller sent
 
 
 def test_a_trusted_proxy_with_no_header_falls_back_to_the_peer() -> None:

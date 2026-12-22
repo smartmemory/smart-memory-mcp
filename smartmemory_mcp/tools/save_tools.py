@@ -4,7 +4,7 @@
 They replace the six ingest-shaped tools (``memory_ingest``, ``memory_add``, ``memory_distill``,
 ``memory_ingest_conversation``, ``memory_ingest_structured``, ``memory_ingest_document``), which are gone with no
 aliases. The agent picks the input, never an extraction knob. Every tool returns a ``ToolResult``: a one-line summary
-as text and, as structured content, ``status`` (``saved|held|queued|failed``), the saved id, the receipt (or None)
+as text and, as structured content, ``status`` (``saved|held|queued|failed|unconfirmed``), the saved id, the receipt (or None)
 and the receipt's summary. Both return arms are read: the legacy id/dict core returns today and the save receipt it
 returns after the producer flip (``backends/receipts.py`` for the service wire, ``LocalBackend`` for in-process).
 """
@@ -17,6 +17,7 @@ from fastmcp.tools import ToolResult
 from mcp.types import ToolAnnotations
 
 from smartmemory_mcp.backends.local import SaveReturn
+from smartmemory_mcp.backends.receipts import unconfirmed_save
 
 from .common import get_backend, graceful, name_workspace, target_workspace
 
@@ -91,6 +92,21 @@ def _later_facts_note(receipt: Dict[str, Any]) -> str:
     return _STORED_NOTE if _receipt_status(receipt) == "queued" else ""
 
 
+def _error_result(
+    noun: str, fields: Dict[str, Any], value: Dict[str, Any]
+) -> ToolResult:
+    """An error reply to a save: ``failed``, or ``unconfirmed`` when the service may still have stored it (5xx)."""
+    unclear = unconfirmed_save(value)
+    return ToolResult(
+        content=f"{noun} {unclear or 'save failed: ' + str(value['error'])}",
+        structured_content={
+            **fields,
+            "status": "unconfirmed" if unclear else "failed",
+            "error": str(value["error"]),
+        },
+    )
+
+
 def _item_result(saved: SaveReturn, *, noun: str, detail: str = "") -> ToolResult:
     """One item save (or one item-shaped pipeline result) as a ``ToolResult``. ``detail`` follows ``<noun> saved.``"""
     label = f"{noun} saved.{detail}"
@@ -110,14 +126,7 @@ def _item_result(saved: SaveReturn, *, noun: str, detail: str = "") -> ToolResul
                 structured_content={**fields, "status": "held", **_held_fields(value)},
             )
         if "error" in value:
-            return ToolResult(
-                content=f"{noun} save failed: {value['error']}",
-                structured_content={
-                    **fields,
-                    "status": "failed",
-                    "error": str(value["error"]),
-                },
-            )
+            return _error_result(noun, fields, value)
         item_id = value.get("item_id") or value.get("id")
         if not item_id:
             logger.warning(
@@ -223,14 +232,7 @@ def _conversation_result(
             f"Conversation save returned an unreadable result: {value!r}"
         )
     if "error" in value:
-        return ToolResult(
-            content=f"Conversation save failed: {value['error']}",
-            structured_content={
-                **fields,
-                "status": "failed",
-                "error": str(value["error"]),
-            },
-        )
+        return _error_result("Conversation", fields, value)
     held = [c for c in value.get("chunk_results") or [] if c.get("status") == "held"]
     saved_n = value.get("chunks_ingested", 0)
     failed_n = value.get("chunks_failed", 0) - len(held)
