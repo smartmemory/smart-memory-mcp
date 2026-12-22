@@ -175,14 +175,50 @@ def is_missing_scope(result: Any) -> bool:
 
 
 class WriteOutcomeUnknown(RuntimeError):
-    """The add may have committed before the transport lost its receipt."""
+    """A write may have committed before its reply was lost."""
 
     def __init__(self):
         super().__init__(
-            "SmartMemory write outcome is unconfirmed: the connection ended before a receipt arrived. "
-            "The memory may have been saved. Check memory_search or memory_list before retrying "
-            "to avoid a duplicate."
+            "SmartMemory write outcome is unconfirmed: no readable receipt arrived. "
+            "The memory may have been saved, or the change applied. Check memory_search or memory_list "
+            "(or the matching read tool) before retrying, to avoid a duplicate."
         )
+
+
+#: POST routes that change nothing, so a lost reply there is an ordinary failure. `/memory/code/index` is a write, but
+#: it replaces the repo's index (a retry cannot duplicate) and `ingest_code` words its own unconfirmed outcome.
+_POSTS_WITHOUT_UNKNOWN_OUTCOME = frozenset(
+    {
+        "/memory/search",
+        "/memory/ask",
+        "/memory/recall/pack",
+        "/memory/read-around",
+        "/memory/decisions/effects/preview",
+        "/memory/code/index",
+    }
+)
+
+
+def _is_write(method: str, path: str, params: Any) -> bool:
+    """True when a request that reached the service may have changed stored data."""
+    method = method.upper()
+    if method in ("PUT", "PATCH", "DELETE"):
+        return True
+    if method != "POST" or path in _POSTS_WITHOUT_UNKNOWN_OUTCOME:
+        return False
+    if path.startswith("/memory/decisions/") and path.endswith("/conflicts"):
+        return False
+    return not (params or {}).get("dry_run")
+
+
+def _outcome_unknown(method: str, path: str, reason: str) -> WriteOutcomeUnknown:
+    logger.warning(
+        "Write receipt lost (%s %s, outcome=unconfirmed, error=%s)",
+        method,
+        path,
+        reason,
+    )
+    return WriteOutcomeUnknown()
 
 
 #: INGEST-BG-MCP-1 (G11): what a hosted save may wait for. ``stored``: the call answers once the note is stored and
@@ -311,7 +347,9 @@ class RemoteBackend(BackendCapabilities):
         timeout: int = 30,
         **kwargs: Any,
     ) -> Any:
-        """Execute a request. Unconfirmed adds and hosted auth failures raise explicitly."""
+        """Execute a request. Unconfirmed writes and hosted auth failures raise explicitly."""
+        is_write = _is_write(method, path, kwargs.get("params"))
+        accepted = False
         try:
             headers = kwargs.pop("headers", None) or self._headers(workspace_id)
             r = httpx.request(
@@ -322,20 +360,19 @@ class RemoteBackend(BackendCapabilities):
                 **kwargs,
             )
             r.raise_for_status()
+            accepted = True
             return r.json() if r.status_code != 204 else None
         except (
             httpx.ReadTimeout,
             httpx.WriteTimeout,
             httpx.ReadError,
             httpx.WriteError,
+            httpx.CloseError,
             httpx.RemoteProtocolError,
+            httpx.DecodingError,  # httpx decodes the body inside the call: the service had already answered
         ) as exc:
-            if method.upper() == "POST" and path == "/memory/add":
-                logger.warning(
-                    "Add receipt lost (outcome=unconfirmed, error=%s)",
-                    type(exc).__name__,
-                )
-                raise WriteOutcomeUnknown() from None
+            if is_write:
+                raise _outcome_unknown(method, path, type(exc).__name__) from None
             return {"error": f"Request failed: {exc}"}
         except httpx.ConnectError:
             return {
@@ -346,6 +383,11 @@ class RemoteBackend(BackendCapabilities):
             self._on_http_error(e.response)
             if e.response.status_code == 401:
                 self._on_unauthorized(e.response)
+            # A gateway answered for a service that had already been handed the request.
+            if is_write and e.response.status_code in (502, 504):
+                raise _outcome_unknown(
+                    method, path, f"HTTP {e.response.status_code}"
+                ) from None
             try:
                 body = e.response.json()
             except ValueError:
@@ -356,6 +398,9 @@ class RemoteBackend(BackendCapabilities):
                 "body": body,
             }
         except Exception as e:
+            # A 2xx whose body could not be read: the service accepted the write.
+            if is_write and accepted:
+                raise _outcome_unknown(method, path, type(e).__name__) from None
             return {"error": f"Request failed: {e}"}
 
     def _on_unauthorized(self, response: httpx.Response) -> None:
@@ -613,13 +658,20 @@ class RemoteBackend(BackendCapabilities):
         return str(self._session.get("team_id", ""))
 
     def export_okf(self, archive_path: str, workspace_id: Any = LIVE_PICK) -> None:
-        """Stream a workspace's OKF archive to disk.
+        """Stream a workspace's OKF archive to a new file.
+
+        Never writes over an existing file: only the caller can tell whether the archive is usable, so it downloads
+        beside the old one, checks, then replaces (``portability_tools._export_okf``). A failed download is removed.
 
         By default the live pick. A caller that parked a workspace pins the export to it: a str sends that id, None
         sends no `X-Workspace-Id` (the service decides), so a `switch_workspace` that commits mid-export cannot
         change what is read.
         """
         destination = Path(archive_path)
+        if destination.exists():
+            raise FileExistsError(
+                f"Refused to download over an existing file: {destination}"
+            )
         destination.parent.mkdir(parents=True, exist_ok=True)
         if workspace_id is LIVE_PICK:
             headers = self._headers(workspace_id=self.active_workspace_id)
@@ -627,25 +679,27 @@ class RemoteBackend(BackendCapabilities):
             headers = self._headers(workspace_id or None)
             if not workspace_id:
                 headers.pop("X-Workspace-Id", None)
-        try:
-            with httpx.stream(
-                "GET",
-                f"{self._api_url}/memory/okf/export",
-                headers=headers,
-                timeout=120,
-            ) as response:
+        with httpx.stream(
+            "GET",
+            f"{self._api_url}/memory/okf/export",
+            headers=headers,
+            timeout=120,
+        ) as response:
+            try:
                 response.raise_for_status()
-                with destination.open("wb") as handle:
+            except httpx.HTTPStatusError as exc:
+                response.read()  # a streamed error body is unreadable until read
+                raise RuntimeError(
+                    f"API error {exc.response.status_code}: {exc.response.text}"
+                ) from exc
+            with destination.open("xb") as handle:
+                try:
                     for chunk in response.iter_bytes():
                         handle.write(chunk)
-        except httpx.HTTPStatusError as exc:
-            destination.unlink(missing_ok=True)
-            raise RuntimeError(
-                f"API error {exc.response.status_code}: {exc.response.text}"
-            ) from exc
-        except Exception:
-            destination.unlink(missing_ok=True)
-            raise
+                except BaseException:
+                    handle.close()
+                    destination.unlink(missing_ok=True)
+                    raise
 
     def import_okf(self, archive_path: str) -> dict[str, Any]:
         """Upload an OKF archive into the active workspace."""
@@ -706,6 +760,11 @@ class RemoteBackend(BackendCapabilities):
         if isinstance(result, dict) and "error" in result:
             return result["error"]
         return None
+
+    @staticmethod
+    def _save_error(result: dict[str, Any]) -> dict[str, Any]:
+        """A save's error dict, keeping the HTTP status so a tool can tell a refusal from an unclear answer."""
+        return {k: result[k] for k in ("error", "status_code") if k in result}
 
     # --- Auth --------------------------------------------------------------------
 
@@ -1300,8 +1359,8 @@ class RemoteBackend(BackendCapabilities):
         if (wait := save_wait(kwargs)) is not None:
             body["wait"] = wait
         result = self._request("POST", "/memory/ingest", timeout=120, json=body)
-        if err := self._fmt_error(result):
-            return {"error": err}
+        if self._fmt_error(result):
+            return self._save_error(result)
         return result or {}
 
     def ingest_conversation_sync(
@@ -1334,8 +1393,8 @@ class RemoteBackend(BackendCapabilities):
         result = self._request(
             "POST", "/memory/ingest/conversation", timeout=300, json=body
         )
-        if err := self._fmt_error(result):
-            return {"error": err}
+        if self._fmt_error(result):
+            return self._save_error(result)
         return result or {}
 
     def clear_user_memories(self, **kwargs: Any) -> dict[str, Any]:

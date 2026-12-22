@@ -7,6 +7,7 @@ from typing import List, Optional
 from mcp.types import ToolAnnotations
 
 from ..backends.models import none_found, partial_note, partial_reasons
+from ..backends.receipts import read_wire_save, unconfirmed_save
 from .common import get_backend, graceful, read_metadata
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,34 @@ FRICTION_CATEGORIES = (
     "workaround_needed",
 )
 FRICTION_SEVERITIES = ("low", "medium", "high")
+
+
+def _saved_id(result, what: str) -> tuple[str, Optional[str]]:
+    """``(id, None)`` for a confirmed save, else ``("", message)`` saying what happened instead."""
+    if isinstance(result, dict):
+        if result.get("status") == "held":
+            return (
+                "",
+                f"{what} held: {result.get('reason')}. Details: {result.get('reasons', [])}",
+            )
+        if error := result.get("error"):
+            if unclear := unconfirmed_save(result):
+                logger.warning("%s save is unconfirmed: %s", what, error)
+                return "", f"{what} {unclear}"
+            logger.warning("%s was not saved: %s", what, error)
+            return "", f"{what} NOT saved: {error}"
+        if "schema_version" in result:
+            return str(read_wire_save(result, op="ingest").value), None
+        item_id = result.get("item_id") or result.get("id")
+    else:
+        item_id = result
+    if not item_id:
+        logger.warning("%s save is unconfirmed: the reply carried no item id", what)
+        return "", (
+            f"{what} save not confirmed: the reply carried no item id. "
+            "Check memory_search before retrying, to avoid a duplicate."
+        )
+    return str(item_id), None
 
 
 def register(mcp):
@@ -223,13 +252,10 @@ def register(mcp):
         all_tags.append("dev-session")
         item_metadata["tags"] = all_tags
 
-        result = backend.ingest(content, memory_type="episodic")
-        if isinstance(result, dict):
-            if result.get("status") == "held":
-                return f"Session held: {result.get('reason')}. Details: {result.get('reasons', [])}"
-            session_id = result.get("item_id", str(result))
-        else:
-            session_id = str(result)
+        result = backend.ingest(content, memory_type="episodic", metadata=item_metadata)
+        session_id, problem = _saved_id(result, "Session")
+        if problem:
+            return problem
 
         return f"Session saved: {session_id}\nSummary: {summary}"
 
@@ -438,13 +464,12 @@ def register(mcp):
         if context:
             item_metadata["context"] = context
 
-        result = backend.ingest(content, memory_type="observation")
-        if isinstance(result, dict):
-            if result.get("status") == "held":
-                return f"Friction held: {result.get('reason')}. Details: {result.get('reasons', [])}"
-            friction_id = result.get("item_id", str(result))
-        else:
-            friction_id = str(result)
+        result = backend.ingest(
+            content, memory_type="observation", metadata=item_metadata
+        )
+        friction_id, problem = _saved_id(result, "Friction")
+        if problem:
+            return problem
 
         return (
             f"Friction logged: {friction_id}\n"

@@ -8,6 +8,7 @@ front of Redis and Clerk, not an accounting system.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import threading
 import time
@@ -27,6 +28,7 @@ HOUR = 3600.0
 
 REGISTER_PER_IP_PER_MINUTE = 10
 REGISTER_GLOBAL_PER_HOUR = 200
+REGISTER_PER_IP_PER_HOUR = 30
 OAUTH_PER_IP_PER_MINUTE = 30
 UNAUTHENTICATED_MCP_PER_IP_PER_MINUTE = 60
 
@@ -43,6 +45,7 @@ class _Rule:
 
 
 REGISTER_RULE = _Rule("register", REGISTER_PER_IP_PER_MINUTE, MINUTE)
+REGISTER_HOURLY_RULE = _Rule("register-hourly", REGISTER_PER_IP_PER_HOUR, HOUR)
 REGISTER_GLOBAL_RULE = _Rule("register-global", REGISTER_GLOBAL_PER_HOUR, HOUR)
 OAUTH_RULE = _Rule("oauth", OAUTH_PER_IP_PER_MINUTE, MINUTE)
 MCP_RULE = _Rule("mcp-unauthenticated", UNAUTHENTICATED_MCP_PER_IP_PER_MINUTE, MINUTE)
@@ -93,10 +96,11 @@ class HostedRateLimit(BaseHTTPMiddleware):
         caller mint a fresh bucket per request by varying the header.
         """
         if self._trust_proxy:
-            forwarded = request.headers.get("x-forwarded-for", "")
-            first = forwarded.split(",")[0].strip()
-            if first:
-                return first
+            # Only the last entry is the proxy's own; anything before it is what the caller sent.
+            forwarded = ",".join(request.headers.getlist("x-forwarded-for"))
+            last = forwarded.split(",")[-1].strip()
+            if last:
+                return last
         client = request.client
         return client.host if client is not None else UNKNOWN_CLIENT
 
@@ -104,22 +108,25 @@ class HostedRateLimit(BaseHTTPMiddleware):
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         path = request.url.path.rstrip("/") or "/"
-        ip = self.client_ip(request)
+        ip = _caller_key(self.client_ip(request))
 
         if path.endswith("/register"):
-            retry_after = self._counter.hit(REGISTER_GLOBAL_RULE, "all")
-            if retry_after is not None:
-                # The one budget whose exhaustion is a signal rather than noise:
-                # it means someone is filling the client store, not that one
-                # client is chatty.
-                logger.warning(
-                    "Hosted registration budget exhausted (%d/hour); refusing "
-                    "registration from %s.",
-                    REGISTER_GLOBAL_PER_HOUR,
-                    ip,
-                )
-                return _too_many(retry_after)
+            # The caller's own budgets first: a refused request must not use up the shared one.
             retry_after = self._counter.hit(REGISTER_RULE, ip)
+            if retry_after is None:
+                retry_after = self._counter.hit(REGISTER_HOURLY_RULE, ip)
+            if retry_after is None:
+                retry_after = self._counter.hit(REGISTER_GLOBAL_RULE, "all")
+                if retry_after is not None:
+                    # The one budget whose exhaustion is a signal rather than noise:
+                    # it means many callers are filling the client store, not that
+                    # one client is chatty.
+                    logger.warning(
+                        "Hosted registration budget exhausted (%d/hour); refusing "
+                        "registration from %s.",
+                        REGISTER_GLOBAL_PER_HOUR,
+                        ip,
+                    )
         elif path.endswith("/authorize") or path.endswith("/token"):
             # One budget per endpoint, not one shared between them: a single
             # legitimate authorization is one /authorize AND one /token, so a
@@ -137,6 +144,19 @@ class HostedRateLimit(BaseHTTPMiddleware):
             return _too_many(retry_after)
 
         return await call_next(request)
+
+
+def _caller_key(address: str) -> str:
+    """The bucket for one caller: an IPv6 caller holds a whole /64, so that is one caller."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if parsed.version == 4:
+        return address
+    if parsed.ipv4_mapped is not None:
+        return str(parsed.ipv4_mapped)
+    return str(ipaddress.ip_network(f"{parsed}/64", strict=False))
 
 
 def _too_many(retry_after: float) -> JSONResponse:

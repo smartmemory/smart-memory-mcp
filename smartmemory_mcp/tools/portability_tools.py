@@ -15,6 +15,7 @@ from typing import Any
 
 from mcp.types import ToolAnnotations
 
+from smartmemory_mcp.backends.atomic import NothingToPublish, replacing
 from smartmemory_mcp.backends.local import LOCAL_WORKSPACE
 from smartmemory_mcp.backends.remote import LIVE_PICK, RemoteBackend
 
@@ -261,8 +262,36 @@ def _is_remote_backend(backend: Any) -> bool:
 
 
 def _bundle_page_count(bundle_dir: Path) -> int:
-    """Count importable pages, excluding the reserved bundle index."""
-    return sum(1 for page in bundle_dir.rglob("*.md") if page.name != "index.md")
+    """Count importable pages, excluding the files OKF reserves (index, log and ontology declarations)."""
+    return sum(
+        1
+        for page in bundle_dir.rglob("*.md")
+        if page.name not in ("index.md", "log.md")
+        and "_ontology" not in page.relative_to(bundle_dir).parts
+    )
+
+
+def _check_archive_end(archive_path: Path) -> None:
+    """Read the gzip stream to its checksum and require the tar end marker, which tarfile does not miss by itself."""
+    marker = 2 * _TAR_BLOCK
+    tail = b""
+    try:
+        with gzip.open(archive_path, "rb") as decoded:
+            while chunk := decoded.read(_READ_CHUNK):
+                tail = (tail + chunk)[-marker:]
+    except (OSError, EOFError, zlib.error) as exc:
+        raise tarfile.ReadError(
+            f"OKF archive is not a readable gzip stream: {exc}"
+        ) from None
+    if tail != bytes(marker):
+        raise tarfile.ReadError("OKF archive is empty or cut short")
+
+
+def _archive_page_count(archive_path: Path) -> int:
+    """Read a whole archive back and count its pages; raises when it is not a usable OKF archive."""
+    _check_archive_end(archive_path)
+    with tempfile.TemporaryDirectory(prefix="smartmemory-okf-count-") as temp_dir:
+        return _bundle_page_count(_extract_bundle(archive_path, Path(temp_dir)))
 
 
 def _archive_bundle(bundle_dir: Path, archive_path: Path) -> None:
@@ -273,8 +302,9 @@ def _archive_bundle(bundle_dir: Path, archive_path: Path) -> None:
         if path.is_symlink():
             raise ValueError(f"OKF bundles cannot contain symbolic links: {path}")
     archive_path.parent.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive_path, mode="w:gz") as archive:
-        archive.add(bundle_dir, arcname="smartmemory-okf")
+    with replacing(archive_path) as partial:
+        with tarfile.open(partial, mode="w:gz") as archive:
+            archive.add(bundle_dir, arcname="smartmemory-okf")
 
 
 def _validate_archive_members(members: list[tarfile.TarInfo]) -> None:
@@ -363,21 +393,29 @@ def _export_destination(path: Path) -> Path:
     return path
 
 
+def _has_content(path: Path) -> bool:
+    """Whether an export to ``path`` would replace something: a file, or a directory that is not empty."""
+    return path.is_file() or (path.is_dir() and any(path.iterdir()))
+
+
 def _export_okf(backend: Any, output_path: Path, workspace_id: Any = LIVE_PICK) -> int:
     """Route an OKF export and return the number of item pages written.
 
-    ``workspace_id`` pins a remote export to a captured pick (see ``RemoteBackend.export_okf``).
+    An existing archive or bundle is replaced only after the new one was read back and holds at least one page; an
+    export of 0 pages returns 0 and leaves it. ``workspace_id`` pins a remote export to a captured pick (see
+    ``RemoteBackend.export_okf``).
     """
+    count = 0
     output_path = _export_destination(output_path)
     if _is_remote_backend(backend):
         pin = {} if workspace_id is LIVE_PICK else {"workspace_id": workspace_id}
         if _is_archive(output_path):
-            backend.export_okf(str(output_path), **pin)
-            with tempfile.TemporaryDirectory(
-                prefix="smartmemory-okf-count-"
-            ) as temp_dir:
-                bundle_dir = _extract_bundle(output_path, Path(temp_dir))
-                return _bundle_page_count(bundle_dir)
+            with replacing(output_path) as partial:
+                backend.export_okf(str(partial), **pin)
+                count = _archive_page_count(partial)
+                if count == 0 and _has_content(output_path):
+                    raise NothingToPublish
+            return count
         with tempfile.TemporaryDirectory(
             prefix="smartmemory-okf-download-"
         ) as temp_dir:
@@ -395,9 +433,24 @@ def _export_okf(backend: Any, output_path: Path, workspace_id: Any = LIVE_PICK) 
         ) as temp_dir:
             bundle_dir = Path(temp_dir) / "bundle"
             count = int(backend.export_okf(str(bundle_dir)))
-            _archive_bundle(bundle_dir, output_path)
+            if count == 0 and _has_content(output_path):
+                return 0
+            with replacing(output_path) as partial:
+                _archive_bundle(bundle_dir, partial)
+                pages = _archive_page_count(partial)
+                if pages < count:
+                    raise RuntimeError(
+                        f"The new archive holds {pages} of {count} memories; {output_path} was not written"
+                    )
             return count
-    return int(backend.export_okf(str(output_path)))
+    if not _has_content(output_path):
+        return int(backend.export_okf(str(output_path)))
+    # Core swaps in a complete bundle, but an empty one too: stage it here and look first.
+    with replacing(output_path) as partial:
+        count = int(backend.export_okf(str(partial)))
+        if count == 0:
+            raise NothingToPublish
+    return count
 
 
 def _import_okf(backend: Any, input_path: Path) -> Any:
@@ -443,7 +496,11 @@ def register(mcp: Any) -> None:
         """Export all memories as an OKF bundle directory or tar.gz archive."""
         backend = get_backend()
         export_path = _export_destination(Path(path))
+        had_content = _has_content(export_path)
         count = _export_okf(backend, export_path)
+        if count == 0 and had_content:
+            logger.warning("Nothing to export; kept the existing %s", export_path)
+            return f"No memories to export. The existing export at {export_path} was kept unchanged."
         if count == 0:
             return "No memories to export."
         return f"Exported {count} memories as an OKF bundle to {export_path}"
