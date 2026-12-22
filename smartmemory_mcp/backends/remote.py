@@ -36,6 +36,7 @@ from .interface import (
 from .local import SaveReturn
 from .models import CodeIngestResult, MemoryResult, normalize_item, normalize_items
 from .path_guard import path_id
+from .atomic import replacing
 from .receipts import read_wire_save
 from smartmemory_mcp.workspace_select import SwitchResult, refuse, resolve_workspace
 
@@ -175,14 +176,50 @@ def is_missing_scope(result: Any) -> bool:
 
 
 class WriteOutcomeUnknown(RuntimeError):
-    """The add may have committed before the transport lost its receipt."""
+    """A write may have committed before its reply was lost."""
 
     def __init__(self):
         super().__init__(
             "SmartMemory write outcome is unconfirmed: the connection ended before a receipt arrived. "
-            "The memory may have been saved. Check memory_search or memory_list before retrying "
-            "to avoid a duplicate."
+            "The memory may have been saved, or the change applied. Check memory_search or memory_list "
+            "(or the matching read tool) before retrying, to avoid a duplicate."
         )
+
+
+#: POST routes that change nothing, so a lost reply there is an ordinary failure. `/memory/code/index` is a write, but
+#: it replaces the repo's index (a retry cannot duplicate) and `ingest_code` words its own unconfirmed outcome.
+_POSTS_WITHOUT_UNKNOWN_OUTCOME = frozenset(
+    {
+        "/memory/search",
+        "/memory/ask",
+        "/memory/recall/pack",
+        "/memory/read-around",
+        "/memory/decisions/effects/preview",
+        "/memory/code/index",
+    }
+)
+
+
+def _is_write(method: str, path: str, params: Any) -> bool:
+    """True when a request that reached the service may have changed stored data."""
+    method = method.upper()
+    if method in ("PUT", "PATCH", "DELETE"):
+        return True
+    if method != "POST" or path in _POSTS_WITHOUT_UNKNOWN_OUTCOME:
+        return False
+    if path.startswith("/memory/decisions/") and path.endswith("/conflicts"):
+        return False
+    return not (params or {}).get("dry_run")
+
+
+def _outcome_unknown(method: str, path: str, reason: str) -> WriteOutcomeUnknown:
+    logger.warning(
+        "Write receipt lost (%s %s, outcome=unconfirmed, error=%s)",
+        method,
+        path,
+        reason,
+    )
+    return WriteOutcomeUnknown()
 
 
 #: INGEST-BG-MCP-1 (G11): what a hosted save may wait for. ``stored``: the call answers once the note is stored and
@@ -311,7 +348,9 @@ class RemoteBackend(BackendCapabilities):
         timeout: int = 30,
         **kwargs: Any,
     ) -> Any:
-        """Execute a request. Unconfirmed adds and hosted auth failures raise explicitly."""
+        """Execute a request. Unconfirmed writes and hosted auth failures raise explicitly."""
+        is_write = _is_write(method, path, kwargs.get("params"))
+        accepted = False
         try:
             headers = kwargs.pop("headers", None) or self._headers(workspace_id)
             r = httpx.request(
@@ -322,6 +361,7 @@ class RemoteBackend(BackendCapabilities):
                 **kwargs,
             )
             r.raise_for_status()
+            accepted = True
             return r.json() if r.status_code != 204 else None
         except (
             httpx.ReadTimeout,
@@ -330,12 +370,8 @@ class RemoteBackend(BackendCapabilities):
             httpx.WriteError,
             httpx.RemoteProtocolError,
         ) as exc:
-            if method.upper() == "POST" and path == "/memory/add":
-                logger.warning(
-                    "Add receipt lost (outcome=unconfirmed, error=%s)",
-                    type(exc).__name__,
-                )
-                raise WriteOutcomeUnknown() from None
+            if is_write:
+                raise _outcome_unknown(method, path, type(exc).__name__) from None
             return {"error": f"Request failed: {exc}"}
         except httpx.ConnectError:
             return {
@@ -346,6 +382,11 @@ class RemoteBackend(BackendCapabilities):
             self._on_http_error(e.response)
             if e.response.status_code == 401:
                 self._on_unauthorized(e.response)
+            # A gateway answered for a service that had already been handed the request.
+            if is_write and e.response.status_code in (502, 504):
+                raise _outcome_unknown(
+                    method, path, f"HTTP {e.response.status_code}"
+                ) from None
             try:
                 body = e.response.json()
             except ValueError:
@@ -356,6 +397,9 @@ class RemoteBackend(BackendCapabilities):
                 "body": body,
             }
         except Exception as e:
+            # A 2xx whose body could not be read: the service accepted the write.
+            if is_write and accepted:
+                raise _outcome_unknown(method, path, type(e).__name__) from None
             return {"error": f"Request failed: {e}"}
 
     def _on_unauthorized(self, response: httpx.Response) -> None:
@@ -627,25 +671,23 @@ class RemoteBackend(BackendCapabilities):
             headers = self._headers(workspace_id or None)
             if not workspace_id:
                 headers.pop("X-Workspace-Id", None)
-        try:
+        with replacing(destination) as partial:
             with httpx.stream(
                 "GET",
                 f"{self._api_url}/memory/okf/export",
                 headers=headers,
                 timeout=120,
             ) as response:
-                response.raise_for_status()
-                with destination.open("wb") as handle:
+                try:
+                    response.raise_for_status()
+                except httpx.HTTPStatusError as exc:
+                    response.read()  # a streamed error body is unreadable until read
+                    raise RuntimeError(
+                        f"API error {exc.response.status_code}: {exc.response.text}"
+                    ) from exc
+                with partial.open("wb") as handle:
                     for chunk in response.iter_bytes():
                         handle.write(chunk)
-        except httpx.HTTPStatusError as exc:
-            destination.unlink(missing_ok=True)
-            raise RuntimeError(
-                f"API error {exc.response.status_code}: {exc.response.text}"
-            ) from exc
-        except Exception:
-            destination.unlink(missing_ok=True)
-            raise
 
     def import_okf(self, archive_path: str) -> dict[str, Any]:
         """Upload an OKF archive into the active workspace."""
@@ -678,7 +720,9 @@ class RemoteBackend(BackendCapabilities):
         return None
 
     @staticmethod
-    def _conflict_detail_code(result: Any, codes: tuple[str, ...]) -> dict[str, Any] | None:
+    def _conflict_detail_code(
+        result: Any, codes: tuple[str, ...]
+    ) -> dict[str, Any] | None:
         """The 409 ``detail`` of an error result whose ``code`` (CORE-DECISION-CURRENT-BY-TIME-1 refusals) is in
         ``codes``, else None."""
         if not isinstance(result, dict) or result.get("status_code") != 409:
@@ -1630,13 +1674,19 @@ class RemoteBackend(BackendCapabilities):
         **kwargs: Any,
     ) -> Any:
         """Call a decision route, raising loudly on anything but genuine absence."""
-        return self._decision_result(method, path, self._request(method, path, **kwargs), none_on_404=none_on_404)
+        return self._decision_result(
+            method, path, self._request(method, path, **kwargs), none_on_404=none_on_404
+        )
 
-    def _decision_result(self, method: str, path: str, result: Any, *, none_on_404: bool = False) -> Any:
+    def _decision_result(
+        self, method: str, path: str, result: Any, *, none_on_404: bool = False
+    ) -> Any:
         """Read a decision route's answer (:meth:`_decision_request`): typed refusals raise, absence is None."""
         refused = self._conflict_detail_code(result, REPLACEMENT_REFUSAL_CODES)
         if refused is not None:
-            raise DecisionReplacementRefused(str(refused["code"]), str(refused.get("message") or ""))
+            raise DecisionReplacementRefused(
+                str(refused["code"]), str(refused.get("message") or "")
+            )
         if decided := self._conflict_detail(result, "already_decided"):
             raise DecisionAlreadyDecided(
                 str(decided.get("review_id")),
@@ -1651,9 +1701,13 @@ class RemoteBackend(BackendCapabilities):
                 list(conflict.get("choices") or []),
             )
         if down := self._error_detail(result, "decision_conflict_check_unavailable"):
-            raise DecisionConflictCheckUnavailable(str(down.get("message") or ""), down.get("check_error"))
+            raise DecisionConflictCheckUnavailable(
+                str(down.get("message") or ""), down.get("check_error")
+            )
         if bad := self._error_detail(result, "invalid_conflict_choice"):
-            raise ValueError(str(bad.get("message") or "invalid conflict choice; nothing was saved"))
+            raise ValueError(
+                str(bad.get("message") or "invalid conflict choice; nothing was saved")
+            )
         if err := self._fmt_error(result):
             status = result.get("status_code")
             if none_on_404 and (
@@ -1710,7 +1764,9 @@ class RemoteBackend(BackendCapabilities):
         return self._decision_request("GET", path)
 
     def decision_effects_preview(self, text: str) -> dict[str, Any]:
-        return self._decision_request("POST", "/memory/decisions/effects/preview", json={"text": text})
+        return self._decision_request(
+            "POST", "/memory/decisions/effects/preview", json={"text": text}
+        )
 
     def decision_get(
         self,
@@ -1806,7 +1862,10 @@ class RemoteBackend(BackendCapabilities):
             )
             path = f"/memory/decisions/{path_id(decision_id, under='/memory/decisions/')}/supersede"
             result = self._decision_request(
-                "POST", path, none_on_404=True, json={"reason": reason, "replacement_id": replacement_id}
+                "POST",
+                path,
+                none_on_404=True,
+                json={"reason": reason, "replacement_id": replacement_id},
             )
             return self._strip_scope(result) if result is not None else None
         if new_content is None:

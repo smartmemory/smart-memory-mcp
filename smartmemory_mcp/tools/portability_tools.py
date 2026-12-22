@@ -15,6 +15,7 @@ from typing import Any
 
 from mcp.types import ToolAnnotations
 
+from smartmemory_mcp.backends.atomic import replacing
 from smartmemory_mcp.backends.local import LOCAL_WORKSPACE
 from smartmemory_mcp.backends.remote import LIVE_PICK, RemoteBackend
 
@@ -273,8 +274,9 @@ def _archive_bundle(bundle_dir: Path, archive_path: Path) -> None:
         if path.is_symlink():
             raise ValueError(f"OKF bundles cannot contain symbolic links: {path}")
     archive_path.parent.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive_path, mode="w:gz") as archive:
-        archive.add(bundle_dir, arcname="smartmemory-okf")
+    with replacing(archive_path) as partial:
+        with tarfile.open(partial, mode="w:gz") as archive:
+            archive.add(bundle_dir, arcname="smartmemory-okf")
 
 
 def _validate_archive_members(members: list[tarfile.TarInfo]) -> None:
