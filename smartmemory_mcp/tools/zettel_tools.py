@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 def _get_zettel_memory():
     """Get ZettelMemory over the local backend's own store (its SmartMemory's graph and scope).
 
-    Returns (ZettelMemory, None) on success, (None, error_message) on failure. SM-LOCAL-TOOLS-1:
+    Raises NotImplementedError on a backend with no in-process store. SM-LOCAL-TOOLS-1:
     ``ZettelMemory(memory=...)`` was never a core signature, and the plain constructor builds
     its own graph on the configured default backend, not the Lite store.
     """
@@ -23,12 +23,11 @@ def _get_zettel_memory():
     # LocalBackend exposes _mem; RemoteBackend does not
     mem = getattr(backend, "_mem", None)
     if mem is None:
-        return (
-            None,
-            "Zettel tools require local backend. Remote mode does not support graph-based zettel operations.",
+        raise NotImplementedError(
+            "Zettel tools require local backend. Remote mode does not support graph-based zettel operations."
         )
 
-    return ZettelMemory.for_memory(mem), None
+    return ZettelMemory.for_memory(mem)
 
 
 def register(mcp):
@@ -48,9 +47,7 @@ def register(mcp):
         note_id: str,
     ) -> str:
         """Get notes that link TO this note (backlinks)."""
-        zettel, err = _get_zettel_memory()
-        if err:
-            return err
+        zettel = _get_zettel_memory()
 
         backlinks = zettel.backlinks.get_backlinks(note_id)
 
@@ -76,9 +73,7 @@ def register(mcp):
         note_id: str,
     ) -> str:
         """Get all connections (backlinks + forward links) for a note."""
-        zettel, err = _get_zettel_memory()
-        if err:
-            return err
+        zettel = _get_zettel_memory()
 
         connections = zettel.backlinks.get_all_connections(note_id)
 
@@ -104,9 +99,7 @@ def register(mcp):
         min_size: int = 3,
     ) -> str:
         """Detect knowledge clusters in your Zettelkasten."""
-        zettel, err = _get_zettel_memory()
-        if err:
-            return err
+        zettel = _get_zettel_memory()
 
         clusters = zettel.structure.detect_knowledge_clusters(min_cluster_size=min_size)
 
@@ -137,9 +130,7 @@ def register(mcp):
         min_surprise: float = 0.5,
     ) -> str:
         """Find unexpected connections (serendipitous discovery) for a note."""
-        zettel, err = _get_zettel_memory()
-        if err:
-            return err
+        zettel = _get_zettel_memory()
 
         discoveries = zettel.discovery.discover_missing_connections(note_id)
 

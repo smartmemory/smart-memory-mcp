@@ -248,8 +248,46 @@ class RemoteBackend(BackendCapabilities):
 
     #: DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1: the service runs the create conflict check.
     create_conflict_check = True
+    #: Every method below that only raises is declared here, so the capability middleware hides its tool
+    #: (BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1; tests/test_backend_conformance.py holds the two together).
     unsupported_capabilities = frozenset(
-        {"blame_code", "peer_chat", "read_transcript_centered"}
+        {
+            "blame_code",
+            "peer_chat",
+            "read_transcript_centered",
+            # Plans, anchors, failure journal
+            "plan_create",
+            "plan_active",
+            "plan_update_task",
+            "anchor_set",
+            "anchor_list",
+            "anchor_clear",
+            "anchor_graduate",
+            "anchor_check_drift",
+            "log_failure",
+            # Runs, but nothing can be logged remotely, so its "no prior failures" would mislead.
+            "check_failure",
+            # Evolution, clustering, insight
+            "run_evolution_cycle",
+            "run_evolver",
+            "run_clustering",
+            "reflect",
+            "summary",
+            "orphaned_notes",
+            "find_old_notes",
+            "personalize",
+            "update_from_feedback",
+            "ground",
+            # Structured ingest, debug listing, links
+            "ingest_structured",
+            "ingest_structured_with_receipt",
+            "get_all_items_debug",
+            "link",
+            "add_edge",
+            "get_links",
+            "get_neighbors",
+            "find_shortest_path",
+        }
     )
 
     def __init__(

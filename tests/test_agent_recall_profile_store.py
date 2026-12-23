@@ -10,6 +10,7 @@ mode (where nothing consumes a recall profile at all) refuses instead of faking 
 """
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from smartmemory_mcp.tools import agent_tools
 
@@ -122,6 +123,6 @@ def test_local_mode_refuses_instead_of_faking_success(monkeypatch, tool):
     fns = _tools(monkeypatch, _LocalBackend())
     args = ("a1", {"decision": 2.0}) if tool == "agent_set_recall_profile" else ("a1",)
 
-    out = fns[tool](*args)  # @graceful turns NotImplementedError into its message
-
-    assert "not supported in local mode" in out
+    # @graceful turns NotImplementedError into a tool error carrying its message.
+    with pytest.raises(ToolError, match="not supported in local mode"):
+        fns[tool](*args)

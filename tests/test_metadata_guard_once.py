@@ -202,7 +202,7 @@ def test_zettel_discover_malformed_note_metadata_warns_and_keeps_id(
         ),
         get=lambda _id: SimpleNamespace(metadata=metadata),
     )
-    monkeypatch.setattr(zettel_tools, "_get_zettel_memory", lambda: (zettel, None))
+    monkeypatch.setattr(zettel_tools, "_get_zettel_memory", lambda: zettel)
     registrar = _Registrar()
     zettel_tools.register(registrar)
     with caplog.at_level(logging.WARNING):

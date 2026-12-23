@@ -4,6 +4,7 @@ import logging
 
 import pytest
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
 from smartmemory_mcp.hosted import identity
 from smartmemory_mcp.hosted.tools import HOSTED_TOOLS, _CapturingRegistrar
@@ -68,7 +69,8 @@ def test_missing_core_compiler_warns_before_graceful_install_message(
 
     monkeypatch.setattr(builtins, "__import__", without_core)
     with caplog.at_level(logging.WARNING):
-        assert "requires the smartmemory package" in tool()
+        with pytest.raises(ToolError, match="requires the smartmemory package"):
+            tool()
     assert "core compiler unavailable" in caplog.text
 
 

@@ -61,7 +61,7 @@ DECISION_TOOLS = tuple(name for name, _ in DECISION_ROWS)
 STILL_PRO = (
     "memory_save_document",  # 2.0: memory_add was folded into memory_save (FREE) and memory_save_document (PRO)
     "code_search",
-    "memory_anchor_set",
+    "memory_supersede",
     "agent_get_recall_profile",
 )
 

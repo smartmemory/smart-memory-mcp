@@ -219,27 +219,32 @@ _STRICT_FIELDS = ("pairs", "reason", "method", "hint", "pairs_not_checked")
 
 
 def graceful(func):
-    """Wrap MCP tool to return helpful message on infrastructure failure."""
+    """Wrap an MCP tool so an infrastructure failure is a ``ToolError`` with a helpful message.
+
+    Never returned as text: a client reads text as success, so an agent believed a refused write was saved
+    (BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1).
+    """
+    from fastmcp.exceptions import ToolError
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
         except NotImplementedError as e:
-            return str(e)
-        except (ImportError, ModuleNotFoundError) as e:
-            return (
-                f"This tool requires the smartmemory package (not installed).\n"
-                f"Install with: pip install smartmemory\n"
+            raise ToolError(
+                str(e) or "This tool is not available on the active backend."
+            ) from e
+        except ImportError as e:
+            raise ToolError(
+                "This tool requires the smartmemory package (not installed).\n"
+                "Install with: pip install smartmemory\n"
                 f"Detail: {e}"
-            )
+            ) from e
         except Exception as e:
             if type(e).__name__ in (
                 "RecallConflictError",
                 "ConflictCheckUndecidedError",
             ):
-                from fastmcp.exceptions import ToolError
-
                 code = getattr(e, "error_code", None) or (
                     "recall_conflict"
                     if type(e).__name__ == "RecallConflictError"
@@ -257,15 +262,13 @@ def graceful(func):
                 "scoped_validity_conflict",
                 "scoped_history_unavailable",
             }:
-                from fastmcp.exceptions import ToolError
-
                 raise ToolError(f"{code}: {e}") from e
             if _is_connection_error(e):
-                return (
+                raise ToolError(
                     "SmartMemory backend not reachable. Check that:\n"
                     "  - Local mode: smartmemory daemon is running (smartmemory start)\n"
                     "  - Remote mode: API is reachable and API key is valid"
-                )
+                ) from e
             raise
 
     return wrapper

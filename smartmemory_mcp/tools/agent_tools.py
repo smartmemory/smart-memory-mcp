@@ -143,8 +143,9 @@ def register(mcp):
             # Evaluations are read from the graph; passing the MCP backend wrapper
             # (which has no SmartMemory/_graph) made get_evaluation ALWAYS return
             # None (2026-06-02 bug hunt). Remote-mode client-side read is a follow-on.
-            logger.debug(
-                "agent_evaluation_get: no local SmartMemory (remote mode); returning None"
+            # None means "no evaluation written yet", so it is never the answer to "cannot read".
+            raise NotImplementedError(
+                "agent_evaluation_get requires local backend (smartmemory package): evaluations "
+                "cannot be read in remote mode yet."
             )
-            return None
         return _get_evaluation(sm, agent_id, dimension, domain)
