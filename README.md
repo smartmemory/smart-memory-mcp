@@ -6,7 +6,7 @@ mcp-name: ai.smartmemory/smartmemory-mcp
 
 ## Overview
 
-MCP server exposing SmartMemory operations to MCP-compatible clients (Claude Desktop, Cursor, etc.). Implements the full memory toolset (add, search, recall, decisions, plans, anchors, code-index) and routes to either a local SmartMemory instance or a remote `smart-memory-service` API endpoint.
+MCP server exposing SmartMemory operations to MCP-compatible clients (Claude Desktop, Cursor, etc.). Implements the full memory toolset (add, search, recall, decisions, code-index; plans and anchors on a local store only) and routes to either a local SmartMemory instance or a remote `smart-memory-service` API endpoint.
 
 ## Status
 
@@ -84,6 +84,14 @@ every MCP process, 1.6-4 GB per Claude Code session.
 The `smartmemory` CLI config's `mode = "local"` is not an opt-in for the MCP; it is
 logged once. The transcript tools (`transcript_search` and friends) read a local
 store, so they still open it in-process on first use, with a WARNING.
+
+Tools with no remote implementation are not listed over a remote service, and a call to one is an
+error (`isError`), never a text answer: the anchor tools, `memory_plan_create`, `memory_plan_active`,
+`memory_plan_update_task`, `memory_log_failure`, `memory_check_failure`, `evolution_trigger`,
+`evolution_synthesize_*`, `evolution_reinforce_opinions`, `clustering_run`, `insight_health`,
+`insight_reflect`, `insight_maintenance_status`, `insight_personalize`, `insight_feedback` and
+`insight_ground`. In every mode a missing `smartmemory` package or a backend that does not answer is an
+error too.
 
 ## Local session rule checks
 

@@ -1556,7 +1556,7 @@ def register_pro(mcp):
         backend = get_backend()
         mem = getattr(backend, "_mem", None)
         if mem is None:
-            return "Advanced search requires local backend."
+            raise NotImplementedError("Advanced search requires local backend.")
         if algorithm not in ("query_traversal", "triangulation_fulldim"):
             return f"Unknown algorithm: {algorithm}. Use 'query_traversal' or 'triangulation_fulldim'"
 
