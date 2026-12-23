@@ -1,4 +1,6 @@
-## Unreleased
+## 2.0.13
+
+Known limits of this version: a decision that replaces another one, or a pending decision, is recorded as stated by the user only once the service it talks to supports it; until then the reply says that it was not recorded that way. When somebody corrects who stated a decision, its evidence stays on the older version, and the reply says so.
 
 - feat (MCP-DECISION-CAPTURE-GAPS-1): a decision the user stated is recorded as stated. `decision_create`, `decision_supersede` (a new replacement) and `decision_create_pending` take `stated_by` ("user" or "agent"). "user" is stored as source `explicit`, with type `choice` and confidence 0.9 unless given. "agent" or nothing keeps today's record (`inferred`, `inference`, 0.8), and the reply says how it was recorded and how to correct it. The reply words what the store kept: a service that drops the source on a replacement is told as such, with one WARNING.
 - fix (MCP-DECISION-CAPTURE-GAPS-1): create, supersede and retract replies carried only counts in their structured content, which clients show instead of the text, so no id and no statement arrived. The structured content now has `decision_id`, `content` and `message` (the whole text) for every outcome that records, holds, schedules or cancels, and for a create that finds a conflict, and the text names the statement. `counts` and `summary` stay.
