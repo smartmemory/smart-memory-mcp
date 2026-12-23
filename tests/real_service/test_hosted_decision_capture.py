@@ -8,6 +8,7 @@ In this repo's own run it skips (no ``service``).
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import json
 import os
@@ -19,10 +20,19 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("service")
-pytest.importorskip("service_common.testing")
+try:
+    for _module in ("service", "service_common.testing"):
+        importlib.import_module(_module)
+    _NO_SERVICE = ""
+except ModuleNotFoundError as exc:
+    _NO_SERVICE = f"needs a service checkout: {exc}"
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("cleanup_module_falkordb_graphs")]
+# Skipped test by test, not as one file, so a run without the service names every check it did not make.
+pytestmark = [
+    pytest.mark.skipif(bool(_NO_SERVICE), reason=_NO_SERVICE or "the service is here"),
+    pytest.mark.integration,
+    pytest.mark.usefixtures("cleanup_module_falkordb_graphs"),
+]
 
 _spec = importlib.util.spec_from_file_location(
     "_decision_capture_notes", Path(__file__).with_name("_decision_capture_notes.py")
