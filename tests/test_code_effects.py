@@ -174,14 +174,19 @@ def test_local_unavailable_import_warns_in_standalone_process(tmp_path):
     script = """import sys, importlib.util
 sys.path[:0] = PATHS
 assert importlib.util.find_spec("smartmemory") is None
+from fastmcp.exceptions import ToolError
 from smartmemory_mcp.hosted.tools import _CapturingRegistrar
 from smartmemory_mcp.tools import effects_tools
 class Registrar:
     def tool(self, *args, **kwargs): return lambda f: f
 registrar = _CapturingRegistrar(Registrar())
 effects_tools.register(registrar)
-result = registrar.captured["code_effects"].function(directory=".")
-assert "not installed" in result, result
+try:
+    result = registrar.captured["code_effects"].function(directory=".")
+except ToolError as e:
+    assert "not installed" in str(e), e
+else:
+    raise AssertionError(f"a missing package was answered as success: {result}")
 """.replace("PATHS", repr(paths))
     import os
 
