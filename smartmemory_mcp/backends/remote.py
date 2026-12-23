@@ -281,6 +281,10 @@ class RemoteBackend(BackendCapabilities):
         if self._session["_bootstrapped"] or not self._session["access_token"]:
             return
         self._session["_bootstrapped"] = True
+        self._read_account()
+
+    def _read_account(self) -> None:
+        """One /auth/me read into the session. Best-effort: a failure leaves the session as it is."""
         try:
             r = httpx.get(
                 f"{self._api_url}/auth/me",
@@ -292,7 +296,7 @@ class RemoteBackend(BackendCapabilities):
             )
             if r.status_code == 200:
                 user = r.json()
-                self._session["user_email"] = user.get("email", "")
+                self._session["user_email"] = user.get("email") or ""
                 self._session["tenant_id"] = user.get("tenant_id") or ""
                 if not self._session["team_id"]:
                     discovered = user.get("default_team_id") or ""
@@ -1736,6 +1740,14 @@ class RemoteBackend(BackendCapabilities):
         """
         return {k: v for k, v in payload.items() if k not in cls._DECISION_CTX_KEYS}
 
+    def signed_in_email(self) -> str:
+        """The signed-in account's email (MCP-DECISION-CAPTURE-GAPS-1: never a stated name). Empty = could not be read,
+        also after a second lookup, which is not the same as having no account."""
+        self._bootstrap_from_api_key()
+        if not self._session.get("user_email") and self._session["access_token"]:
+            self._read_account()
+        return str(self._session.get("user_email") or "")
+
     def decision_create(self, content: str, **kwargs: Any) -> dict[str, Any]:
         """POST /memory/decisions/create."""
         body: dict[str, Any] = {
@@ -1754,6 +1766,7 @@ class RemoteBackend(BackendCapabilities):
             "rationale",
             "constraints",
             "valid_start_time",
+            "source_type",
         ):
             value = kwargs.get(key)
             if value is not None:
@@ -1850,6 +1863,7 @@ class RemoteBackend(BackendCapabilities):
         recommended_by: str | None = None,
         decided_by: str | None = None,
         replacement_id: str | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any] | None:
         """POST /memory/decisions/{decision_id}/supersede."""
         if replacement_id is not None:
@@ -1864,6 +1878,7 @@ class RemoteBackend(BackendCapabilities):
                 valid_from=valid_from,
                 recommended_by=recommended_by,
                 decided_by=decided_by,
+                source_type=source_type,
             )
             path = f"/memory/decisions/{path_id(decision_id, under='/memory/decisions/')}/supersede"
             result = self._decision_request(
@@ -1882,6 +1897,8 @@ class RemoteBackend(BackendCapabilities):
             body["recommended_by"] = recommended_by
         if decided_by is not None:
             body["decided_by"] = decided_by
+        if source_type is not None:
+            body["source_type"] = source_type
         if rejected_alternatives is not None:
             body["rejected_alternatives"] = rejected_alternatives
         if rationale is not None:
@@ -2076,6 +2093,7 @@ class RemoteBackend(BackendCapabilities):
         requirements: list[dict[str, Any]],
         domain: str | None = None,
         tags: list[str] | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any]:
         """POST /memory/decisions/pending/create."""
         body: dict[str, Any] = {"content": content, "requirements": requirements}
@@ -2083,6 +2101,8 @@ class RemoteBackend(BackendCapabilities):
             body["domain"] = domain
         if tags:
             body["tags"] = tags
+        if source_type is not None:
+            body["source_type"] = source_type
         return self._decision_request(
             "POST", "/memory/decisions/pending/create", json=body
         )

@@ -24,9 +24,21 @@ from smartmemory_mcp.backends.interface import (
     EvidenceRefused,
 )
 from .as_of import with_as_of
-from .decision_effects import counts_summary, write_reply
+from .decision_effects import counts_summary, reply, write_reply
 from .decision_replies import activation_text, contradiction_lines, readable_requirements
 from .decision_attribution import with_attribution, with_history_attribution
+from .decision_statement import (
+    CONTRADICTED_MARKER,
+    carried_context,
+    is_contradicted,
+    is_stated,
+    recorded_as,
+    saved_source,
+    source_words,
+    stated_names,
+    why_lines,
+    write_fields,
+)
 from .common import (
     checked_as_of,
     dated,
@@ -254,7 +266,12 @@ def _provenance_rows(provenance: Dict[str, Any], *, dated: bool = False) -> List
 
 
 def _uncertainty_marker(decision: Any) -> str:
-    """Return a words-not-maths uncertainty marker, or an empty string."""
+    """Return a words-not-maths uncertainty marker, or an empty string.
+
+    A decision the user stated needs no evidence to be their decision: it is marked only when recorded evidence
+    contradicts it (MCP-DECISION-CAPTURE-GAPS-1)."""
+    if is_stated(decision):
+        return f" {CONTRADICTED_MARKER}" if is_contradicted(decision) else ""
     ignorance = _field(decision, "ignorance")
     if ignorance is None or ignorance <= _UNCERTAINTY_THRESHOLD:
         return ""
@@ -290,12 +307,13 @@ def _summary_line(decision: Any) -> str:
     decision = withheld_view(decision)
     confidence = _field(decision, "confidence") or 0.0
     diagnostic = resolution_text(decision)  # once: it warns on malformed metadata
-    return with_attribution(
+    source = source_words(decision)
+    row = (
         f"- [{_field(decision, 'decision_id')}] "
-        f"({_field(decision, 'decision_type')}, conf={confidence:.2f}): "
-        f"{_row_statement(decision)}{_uncertainty_marker(decision)}{(' ' + diagnostic) if diagnostic else ''}",
-        decision,
+        f"({_field(decision, 'decision_type')}, conf={confidence:.2f}{f', {source}' if source else ''}): "
+        f"{_row_statement(decision)}{_uncertainty_marker(decision)}{(' ' + diagnostic) if diagnostic else ''}"
     )
+    return with_attribution("\n".join([row, *why_lines(decision, row=True)]), decision)
 
 
 def _present(value: Any) -> bool:
@@ -350,6 +368,8 @@ def _decision_text(decision: Any, as_of: Optional[str] = None) -> str:
         for name in ("belief_hold", "plausibility_hold", "ignorance")
         if isinstance(_field(decision, name), (int, float))
     ]
+    if is_stated(decision) and not is_contradicted(decision) and _field(decision, "ignorance") == 1.0:
+        beliefs = []  # no evidence either way: the numbers would only repeat the doubt the marker no longer raises
     for label, reason_key, at_key in (
         ("Retracted", "retraction_reason", "retracted_at"),
         ("Replaced", "superseded_reason", "superseded_at"),
@@ -419,12 +439,12 @@ def _conflict_choices(raw: Optional[Dict[str, Any]]) -> Optional[Dict[str, Dict[
     return out
 
 
-def _conflict_text(error: DecisionConflict) -> str:
+def _conflict_text(error: DecisionConflict, content: str) -> str:
     """The refusal as plain words: each rule, its id and text, and how to go on."""
     rules = error.conflicts
     if not rules:  # a stale choice: the check no longer finds the rule(s) named
-        return f"Not recorded. {error}"
-    lines = [f"Not recorded: this decision contradicts {len(rules)} rule(s) in force. Nothing was saved."]
+        return f"Not recorded: {content}\n{error}"
+    lines = [f"Not recorded: this decision contradicts {len(rules)} rule(s) in force. Nothing was saved.", f"Decision: {content}"]
     for rule in rules:
         line = f'- {rule.get("id")}: "{rule.get("content")}" ({_KIND_WORDS.get(rule.get("kind"), rule.get("kind"))}'
         line += f"; {rule['why']})" if rule.get("why") else ")"
@@ -454,21 +474,21 @@ def _unavailable_text(message: str) -> str:
     )
 
 
-def _choice_reply(decision: Dict[str, Any]) -> Optional[str]:
+def _choice_reply(decision: Dict[str, Any], content: str) -> Optional[str]:
     """The text of a create answered by a conflict choice that recorded no decision in force now, else None."""
     status = decision.get("status")
     replaced = ", ".join(decision.get("replaced") or [])
     if status == "cancelled":
-        return "Cancelled: nothing was recorded (you chose cancel for the conflicting rule)."
+        return f"Cancelled: nothing was recorded (you chose cancel for the conflicting rule).\nDecision: {content}"
     if status == "held_for_review":
         return (
             f"Not in force yet: replacing {replaced} is held for review {decision.get('review_id')}. "
-            "The old rule stays in force until a person approves the change."
+            f"The old rule stays in force until a person approves the change.\nDecision waiting: {content}"
         )
     if status == "scheduled":
         return (
             f"Decision recorded: {decision.get('new_item_id')}, scheduled to replace {replaced} "
-            f"from {decision.get('scope_go_lives')}. The old rule stays in force until then."
+            f"from {decision.get('scope_go_lives')}. The old rule stays in force until then.\nDecision: {content}"
         )
     return None
 
@@ -504,8 +524,8 @@ def register(mcp):
     @graceful
     def decision_create(
         content: str,
-        decision_type: str = "inference",
-        confidence: float = 0.8,
+        decision_type: Optional[str] = None,
+        confidence: Optional[float] = None,
         evidence_ids: Optional[List[str]] = None,
         domain: Optional[str] = None,
         tags: Optional[List[str]] = None,
@@ -518,13 +538,19 @@ def register(mcp):
         decided_by: Optional[str] = None,
         conflict_choices: Optional[Dict[str, Any]] = None,
         valid_start_time: Optional[str] = None,
+        stated_by: Optional[str] = None,
     ) -> ToolResult:
         """Record a decision the user stated, with provenance.
 
         Use this when the user states a decision: "I decided X", "we chose X over
-        Y", "we're going with X". Put the decision in `content` as one sentence and
-        Supply recommended_by and decided_by only as stated by the writer.
+        Y", "we're going with X". Put the decision in `content` as one sentence.
+        stated_by says whose decision it is. Send "user" when the user stated it (they decided, chose
+        or told you the rule), also when you only shortened their words. Send "agent" when it is your
+        own conclusion or proposal. Left out, it is recorded as inferred, never as stated by the user.
+        decision_type and confidence default to "choice" and 0.9 for "user", else "inference" and 0.8.
         Pass `rejected_alternatives` and `rationale` when the user gave them.
+        recommended_by and decided_by are names the user said, in their words. Leave them out when no
+        name was said: never fill in the account's name or email.
         scope_go_lives supplies explicit sponsor (scope=null) or exact site activation
         dates. A site falls back to the sponsor until an exact entry activates. A
         decision stored this way can later be reinforced, superseded or checked for
@@ -543,14 +569,16 @@ def register(mcp):
         """
         options = scoped_options(scope_go_lives=scope_go_lives)
         choices = _conflict_choices(conflict_choices)
-        attribution = {"recommended_by": recommended_by, "decided_by": decided_by}
-        options.update({k: v for k, v in attribution.items() if v is not None})
+        decision_type, confidence, source = write_fields(stated_by, decision_type, confidence)
+        options.update(source)
         if valid_start_time is not None:
             options["valid_start_time"] = valid_start_time
         # CORE-EXPERTISE-1 Phase 1: rejected_alternatives, rationale, constraints
         # capture the "why" structure that makes decisions usable expertise.
         try:
             backend = get_backend()
+            names, name_notes = stated_names(backend, recommended_by=recommended_by, decided_by=decided_by)
+            options.update(names)
             if choices is not None:
                 if not getattr(backend, "create_conflict_check", False):
                     raise ValueError(
@@ -575,26 +603,38 @@ def register(mcp):
                 )
             except DecisionConflict as refused:
                 # Not a tool error: the agent reads the rules and the choices and asks the person.
-                return ToolResult(
-                    content=_conflict_text(refused),
-                    structured_content={
-                        "recorded": False,
-                        "conflicts": refused.conflicts,
-                        "choices": refused.choices,
-                    },
+                return reply(
+                    _conflict_text(refused, content),
+                    recorded=False,
+                    decision_id=None,
+                    content=content,
+                    conflicts=refused.conflicts,
+                    choices=refused.choices,
                 )
             except DecisionConflictCheckUnavailable as down:
-                return ToolResult(
-                    content=_unavailable_text(str(down)),
-                    structured_content={"recorded": False, "check_error": down.check_error},
+                return reply(
+                    f"{_unavailable_text(str(down))}\nDecision: {content}",
+                    recorded=False,
+                    decision_id=None,
+                    content=content,
+                    check_error=down.check_error,
                 )
-            held = _choice_reply(decision)
+            # A replacement on a date answers its id as new_item_id; a held or cancelled one has none.
+            decision_id = _field(decision, "decision_id") or _field(decision, "new_item_id")
+            said = _field(decision, "content") or content
+            held = _choice_reply(decision, said)
             if held is not None:
                 recorded = decision.get("status") == "scheduled"
-                return ToolResult(content=held, structured_content={"recorded": recorded, **decision})
+                saved = {**decision, "recorded": recorded, "decision_id": decision_id, "content": said}
+                if decision.get("status") != "cancelled":
+                    saved["source_type"] = saved_source(backend, decision, stated_by, decision_id)
+                    held = "\n".join([held, recorded_as(stated_by, saved["source_type"], decision_id), *name_notes])
+                return reply(held, **saved)
 
+            kept_source = saved_source(backend, decision, stated_by, decision_id)
             lines = [
-                f"Decision created: {_field(decision, 'decision_id')}",
+                f"Decision created: {decision_id}",
+                f"Decision: {said}",
                 f"Type: {_field(decision, 'decision_type')}",
                 f"Confidence: {_field(decision, 'confidence')}",
             ]
@@ -608,7 +648,11 @@ def register(mcp):
                 lines.append(f"Constraints: {_field(decision, 'constraints')}")
             if _field(decision, "replaced"):
                 lines.append(f"Replaced: {', '.join(decision['replaced'])} (no longer in force)")
-            return write_reply(with_attribution("\n".join(lines), decision), backend, _field(decision, "decision_id"))
+            text = with_attribution("\n".join(lines), decision)
+            text = "\n".join([text, recorded_as(stated_by, kept_source, decision_id), *name_notes])
+            return write_reply(
+                text, backend, decision_id, recorded=True, decision_id=decision_id, content=said, source_type=kept_source
+            )
         except Exception as e:
             logger.error(f"Failed to create decision: {e}", exc_info=True)
             raise
@@ -831,8 +875,8 @@ def register(mcp):
         reason: str,
         new_content: Optional[str] = None,
         replacement_id: Optional[str] = None,
-        new_decision_type: str = "inference",
-        new_confidence: float = 0.8,
+        new_decision_type: Optional[str] = None,
+        new_confidence: Optional[float] = None,
         rejected_alternatives: Optional[List[str]] = None,
         rationale: Optional[str] = None,
         constraints: Optional[List[str]] = None,
@@ -840,6 +884,7 @@ def register(mcp):
         valid_from: Optional[str] = None,
         recommended_by: Optional[str] = None,
         decided_by: Optional[str] = None,
+        stated_by: Optional[str] = None,
     ) -> ToolResult:
         """Replace a decision, preserving its rationale, alternatives and constraints.
 
@@ -850,7 +895,16 @@ def register(mcp):
         change again after a person has decided it answers "already decided: <outcome> (review
         <id>)", not "held".
 
-        recommended_by and decided_by describe only the replacement, as stated by the writer.
+        stated_by says whose decision it is. Send "user" when the user stated it (they decided, chose
+        or told you the rule), also when you only shortened their words. Send "agent" when it is your
+        own conclusion or proposal. Left out, it is recorded as inferred, never as stated by the user.
+        It is about the replacement. new_decision_type and new_confidence default to "choice" and 0.9
+        for "user", else "inference" and 0.8.
+        To correct only who said a decision, send the same sentence with stated_by "user": the reason,
+        rejected alternatives, constraints, names and type you leave out are carried over from the old
+        decision, and the reply lists them. A value you send, also an empty one, wins.
+        recommended_by and decided_by describe only the replacement and are names the user said. Leave
+        them out when no name was said: never fill in the account's name or email.
         scope_go_lives schedules exact site activation with sponsor fallback. A
         site-only amendment leaves the sponsor and other sites on their prior rule.
         valid_from is the legacy global date and cannot accompany scope_go_lives.
@@ -862,11 +916,40 @@ def register(mcp):
         """
         if (new_content is None) == (replacement_id is None):
             return ToolResult(content="Send exactly one of new_content and replacement_id. Nothing was written.")
+        if replacement_id is not None and stated_by is not None:
+            return ToolResult(content="replacement_id names a saved decision; drop stated_by. Nothing was written.")
         options = scoped_options(scope_go_lives=scope_go_lives, valid_from=valid_from)
-        attribution = {"recommended_by": recommended_by, "decided_by": decided_by}
-        options.update({k: v for k, v in attribution.items() if v is not None})
+        given_type = new_decision_type
+        new_decision_type, new_confidence, source = write_fields(
+            stated_by, new_decision_type, new_confidence, nothing="Nothing was written."
+        )
+        options.update(source)
         try:
             backend = get_backend()
+            carried_notes: list[str] = []
+            if stated_by == "user" and new_content is not None:
+                # A failed read stops here, before the write: the old context would be lost without a word.
+                carried, carried_notes = carried_context(
+                    withheld_view(backend.decision_get(decision_id)),
+                    new_content,
+                    {
+                        "rationale": rationale,
+                        "rejected_alternatives": rejected_alternatives,
+                        "constraints": constraints,
+                        "recommended_by": recommended_by,
+                        "decided_by": decided_by,
+                        "new_decision_type": given_type,
+                    },
+                )
+                rationale = carried.get("rationale", rationale)
+                rejected_alternatives = carried.get("rejected_alternatives", rejected_alternatives)
+                constraints = carried.get("constraints", constraints)
+                recommended_by = carried.get("recommended_by", recommended_by)
+                decided_by = carried.get("decided_by", decided_by)
+                new_decision_type = carried.get("new_decision_type", new_decision_type)
+            attribution, name_notes = stated_names(backend, recommended_by=recommended_by, decided_by=decided_by)
+            name_notes = [*carried_notes, *name_notes]
+            options.update(attribution)
             result = backend.decision_supersede(
                 decision_id=decision_id,
                 new_content=new_content,
@@ -882,6 +965,17 @@ def register(mcp):
             if result is None:
                 return ToolResult(content=f"Decision not found: {decision_id}")
 
+            new_id = result.get("new_decision_id") or result.get("new_item_id")
+            saved = {
+                "status": result.get("status"),
+                "decision_id": new_id,
+                "old_decision_id": decision_id,
+                "content": result.get("content") or new_content,
+            }
+            notes = []
+            if replacement_id is None:
+                saved["source_type"] = saved_source(backend, result, stated_by, new_id)
+                notes = [f"Decision: {new_content}", recorded_as(stated_by, saved["source_type"], new_id), *name_notes]
             if result.get("status") == "held_for_review":
                 # OUTREACH-MARIUS-HITL-SURFACE-1 p2: the workspace holds replacements for a person (review.supersession
                 # propose). Nothing was replaced. The assistant is never told to settle its own change: a person does,
@@ -893,7 +987,8 @@ def register(mcp):
                     "the old rule applies until then. Do not say it was saved as the new rule, and do not settle "
                     "it yourself."
                 )
-                return write_reply(text, backend, decision_id)
+                text = "\n".join([text, *notes])
+                return write_reply(text, backend, decision_id, review_id=result.get("review_id"), **saved)
             if result.get("status") == "scheduled":
                 text = with_attribution(
                     f"Amendment scheduled for decision {decision_id}.\n"
@@ -901,13 +996,13 @@ def register(mcp):
                     f"scope_go_lives: {result['scope_go_lives']}",
                     attribution,
                 )
-                return write_reply(text, backend, result["new_item_id"])
+                return write_reply("\n".join([text, *notes]), backend, new_id, **saved)
             text = with_attribution(
                 f"Decision {decision_id} superseded.\n"
                 f"New decision: {result.get('new_decision_id')}",
                 attribution,
             )
-            return write_reply(text, backend, result["new_decision_id"])
+            return write_reply("\n".join([text, *notes]), backend, result["new_decision_id"], **saved)
         except DecisionAlreadyDecided as e:
             return ToolResult(content=f"already decided: {e.outcome} (review {e.review_id})")
         except DecisionReplacementRefused as e:
@@ -941,7 +1036,7 @@ def register(mcp):
             text = f"Decision retracted: {decision_id}"
             if alternative_id is not None:
                 text += "\n" + _alternative_readback(backend, alternative_id)
-            return write_reply(text, backend, decision_id)
+            return write_reply(text, backend, decision_id, decision_id=decision_id, status="retracted")
         except Exception as e:
             logger.error(f"Failed to retract decision: {e}", exc_info=True)
             raise
@@ -1147,6 +1242,7 @@ def register(mcp):
 
             parts = [f"Provenance for {decision_id}:"]
             parts.append(f"Decision: {_field(provenance['decision'], 'content')}")
+            parts.extend(why_lines(provenance["decision"], row=False))
             if who := who_text(provenance["decision"]):
                 parts.append(who)
             parts.append(
@@ -1298,6 +1394,7 @@ def register(mcp):
         requirements: List[Dict[str, Any]],
         domain: Optional[str] = None,
         tags: Optional[List[str]] = None,
+        stated_by: Optional[str] = None,
     ) -> str:
         """Create a pending decision (GTM Acceptance Case) with unresolved requirements.
 
@@ -1307,7 +1404,12 @@ def register(mcp):
         ``[{"description": "Wall-load check", "requirement_type": "evidence"}]``. The
         server assigns each requirement_id (req_<uuid8>); use those with
         decision_resolve_requirement.
+
+        stated_by says whose decision it is. Send "user" when the user stated it (they decided, chose
+        or told you the rule), also when you only shortened their words. Send "agent" when it is your
+        own conclusion or proposal. Left out, it is recorded as inferred, never as stated by the user.
         """
+        *_, source = write_fields(stated_by, None, None)
         try:
             backend = get_backend()
             decision = backend.decision_create_pending(
@@ -1315,9 +1417,13 @@ def register(mcp):
                 requirements=requirements,
                 domain=domain,
                 tags=tags or [],
+                **source,
             )
+            decision_id = _field(decision, "decision_id")
             lines = [
-                f"Pending decision created: {_field(decision, 'decision_id')}",
+                f"Pending decision created: {decision_id}",
+                f"Decision: {_field(decision, 'content') or content}",
+                recorded_as(stated_by, saved_source(backend, decision, stated_by, decision_id), None),
                 f"Status: {_field(decision, 'status')}",
                 "Requirements:",
             ]

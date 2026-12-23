@@ -1240,6 +1240,7 @@ class LocalBackend(BackendCapabilities):
             recommended_by=kwargs.get("recommended_by"),
             decided_by=kwargs.get("decided_by"),
             valid_start_time=kwargs.get("valid_start_time"),
+            **({"source_type": kwargs["source_type"]} if kwargs.get("source_type") else {}),
             **scoped_options(scope_go_lives=kwargs.get("scope_go_lives")),
         )
         return _decision_dict(decision)
@@ -1319,6 +1320,7 @@ class LocalBackend(BackendCapabilities):
         recommended_by: str | None = None,
         decided_by: str | None = None,
         replacement_id: str | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any] | None:
         from smartmemory.models.decision import Decision
 
@@ -1334,6 +1336,7 @@ class LocalBackend(BackendCapabilities):
                 valid_from=valid_from,
                 recommended_by=recommended_by,
                 decided_by=decided_by,
+                source_type=source_type,
             )
         elif new_content is None:
             raise TypeError("decision_supersede needs new_content or replacement_id")
@@ -1344,6 +1347,7 @@ class LocalBackend(BackendCapabilities):
             confidence=new_confidence,
             recommended_by=recommended_by,
             decided_by=decided_by,
+            **({"source_type": source_type} if source_type else {}),
         )
         try:
             if replacement_id is not None:
@@ -1374,6 +1378,8 @@ class LocalBackend(BackendCapabilities):
                     error.review_id, error.action, error.outcome
                 ) from error
             raise
+        # Who stated the new decision, as it was built above (core keeps it through a hold and a schedule).
+        source = {} if new_decision is None else {"source_type": new_decision.source_type}
         if getattr(result, "status", None) == "held_for_review" and getattr(
             result, "review_id", None
         ):
@@ -1383,6 +1389,7 @@ class LocalBackend(BackendCapabilities):
                 "new_decision_id": None,
                 "status": "held_for_review",
                 "review_id": result.review_id,
+                **source,
             }
         schedule = getattr(result, "scope_go_lives", None)
         if schedule is not None:
@@ -1394,11 +1401,13 @@ class LocalBackend(BackendCapabilities):
                 "new_item_id": result.decision_id,
                 "scope_go_lives": schedule.to_list(),
                 "recorded_at": datetime.now(timezone.utc).isoformat(),
+                **source,
             }
         return {
             "old_decision_id": decision_id,
             "new_decision_id": result.decision_id,
             "status": "superseded",
+            **source,
         }
 
     def decision_retract(self, decision_id: str, reason: str) -> dict[str, Any] | None:
@@ -1561,12 +1570,14 @@ class LocalBackend(BackendCapabilities):
         requirements: list[dict[str, Any]],
         domain: str | None = None,
         tags: list[str] | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any]:
         decision = self._residuation().create_pending(
             content=content,
             requirements=requirements,
             domain=domain,
             tags=tags or [],
+            **({"source_type": source_type} if source_type else {}),
         )
         return _decision_dict(decision)
 

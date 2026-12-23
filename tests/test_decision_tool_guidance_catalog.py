@@ -87,7 +87,7 @@ def test_g19_resolve_requirement_sources_and_next_step(catalog):
     [
         ("decision_reinforce", ["decision_id", "evidence_id"], ["decision_id", "evidence_id"]),
         ("decision_contradict", ["decision_id", "evidence_id"], ["decision_id", "evidence_id"]),
-        ("decision_create_pending", ["content", "domain", "requirements", "tags"], ["content", "requirements"]),
+        ("decision_create_pending", ["content", "domain", "requirements", "stated_by", "tags"], ["content", "requirements"]),
         ("decision_try_activate", ["decision_id"], ["decision_id"]),
         ("decision_resolve_requirement", ["decision_id", "memory_id", "requirement_id"],
          ["decision_id", "memory_id", "requirement_id"]),

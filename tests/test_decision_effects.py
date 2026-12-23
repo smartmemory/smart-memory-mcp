@@ -172,11 +172,18 @@ def test_write_text_and_standing_counts(wire, tool, args, path, response, focus,
         ("POST", "/memory/decisions/" + path),
         ("GET", f"/memory/decisions/{focus}/effects"),
     ]
-    assert [item.text for item in result.content] == [text]
-    assert result.structured_content == {
-        "counts": counts,
-        "summary": "2 conflicts · 0 replaced · 5 to review",
-    }
+    [answer] = [item.text for item in result.content]
+    # MCP-DECISION-CAPTURE-GAPS-1: a new decision's reply also names its statement and how it was recorded.
+    said = args.get("content") or args.get("new_content")
+    lines = answer.split("\n")
+    if said:
+        assert lines.pop(-1).startswith("Recorded as: inferred")
+        lines.remove(f"Decision: {said}")
+    assert "\n".join(lines) == text
+    saved = result.structured_content
+    assert saved["counts"] == counts
+    assert saved["summary"] == "2 conflicts · 0 replaced · 5 to review"
+    assert (saved["decision_id"], saved["message"], saved.get("content")) == (focus, answer, said)
 
 
 def test_failed_followup_preserves_write_and_never_repeats_it(wire):

@@ -198,6 +198,26 @@ Hosted mode advertises 35 tools, an explicit allowlist rather than a tier:
 
 `decision_search` takes `query`: send the user's question, or the specific thing they asked about, in their own words, not a category or project name (a category matches only decisions carrying that word). `topic` is the older name for the same value and still works; send one of the two, and if both are sent they must match.
 
+`decision_create`, `decision_supersede` and `decision_create_pending` take `stated_by`, which says whose decision it is.
+Send `"user"` when the user stated it: it is stored with source `explicit`, and type `choice` and confidence 0.9 unless
+given (a pending decision keeps its own type and confidence). Send `"agent"` for the assistant's own conclusion. Left out,
+it is stored as `inferred`, and the reply says so and how to correct it. The reply reports what the store kept: a service
+that does not keep the source on a replacement is reported as such, never as "stated by the user".
+`decided_by` and `recommended_by` are names the user said. The signed-in account's own email is not stored there, and the
+reply says so. When the signed-in account cannot be read, an email address is left out and the reply says so. A local
+store has no account to compare with, so an email address is stored and pointed out.
+
+To correct only who said a decision, call `decision_supersede` with the same sentence, a reason and `stated_by="user"`.
+The rationale, rejected alternatives, constraints, names, type, domain and tags you leave out are carried over from the old
+decision. A value you send wins, also an empty one. The reply lists what was carried over, and names what stays only on the
+old decision (evidence, start date, type fields).
+
+A decision reply names the decision (id and statement) in its text and in its structured content (`decision_id`,
+`content`, and `message`, the whole text again, because some clients show only the structured content).
+`decision_get`, `decision_search`, `decision_list` and `decision_provenance` show who said it, the reason and the rejected
+alternatives. A row shows at most 200 characters of each and names `decision_get` for the rest. "Not enough evidence" is
+not shown on a decision the user stated. Recorded evidence against it is.
+
 A decision's detail and provenance say “Status: replaced” when a replacement exists. For a scheduled replacement, the site table shows where the earlier rule still applies.
 
 Use `decision_effects` with a saved `decision_id` or unsaved draft `text`. Its text gives the

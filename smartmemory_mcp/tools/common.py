@@ -385,6 +385,7 @@ def who_text(decision):
     A field the answer does not carry prints nothing, so an older service reads exactly as before. A replacement or
     replaced rule the caller cannot read prints the frozen wording, with no id, text or link."""
     from .decision_attribution import attribution_text
+    from .decision_statement import source_line
 
     get = (
         decision.get
@@ -404,6 +405,8 @@ def who_text(decision):
             if created
             else "Recorded on: date unknown (before history was kept)"
         )
+    if source := source_line(decision):
+        lines.append(source)
     if names := attribution_text(decision):
         lines.append(names)
     replaced = get("replaced")
