@@ -406,6 +406,8 @@ class MemoryBackend(Protocol):
     def decision_create(self, content: str, **kwargs: Any) -> dict[str, Any]:
         """Create a decision. Returns at least decision_id/decision_type/confidence.
 
+        ``source_type`` "explicit" is sent only for a decision the user stated (MCP-DECISION-CAPTURE-GAPS-1).
+
         Remote mode: a create that contradicts rules in force raises ``DecisionConflict`` (nothing stored); the
         caller sends the same create again with ``conflict_choices`` ({rule id: {"choice": ..., "scope"?: ...}}).
         A check that cannot run raises ``DecisionConflictCheckUnavailable``. The reply of a choice may carry
@@ -472,11 +474,13 @@ class MemoryBackend(Protocol):
         recommended_by: str | None = None,
         decided_by: str | None = None,
         replacement_id: str | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any] | None:
         """{old_decision_id, new_decision_id, status}, or None when absent. With ``replacement_id`` (a decision already
         saved, CORE-DECISION-CURRENT-BY-TIME-1) it is linked, never rewritten: ``new_content`` is None and no replacement
         field is given (else ``TypeError``, :func:`refuse_onto_extras`); a refusal raises
-        :class:`DecisionReplacementRefused`."""
+        :class:`DecisionReplacementRefused`. ``source_type`` "explicit" = the user stated the replacement; the answer
+        carries the ``source_type`` that was recorded when the store says it."""
         ...
 
     def decision_retract(self, decision_id: str, reason: str) -> dict[str, Any] | None:
@@ -561,6 +565,7 @@ class MemoryBackend(Protocol):
         requirements: list[dict[str, Any]],
         domain: str | None = None,
         tags: list[str] | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any]:
         """Full `Decision.to_dict()` of the new pending decision."""
         ...

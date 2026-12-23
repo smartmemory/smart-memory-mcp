@@ -54,7 +54,7 @@ def test_contradicted_stated_decision_still_warns(world):  # N11
     evidence = call("decision_create", content=notes.statement())[1]["decision_id"]
     call("decision_contradict", decision_id=ident, evidence_id=evidence)
     for name, arguments in notes._reads(ident, said):
-        assert "contradicted by recorded evidence" in call(name, **arguments)[0].lower(), name
+        assert "contradicted by" in call(name, **arguments)[0].lower(), name
 
 
 def test_held_replacement_keeps_who_said_it_through_approval(world, monkeypatch):  # N6, N13

@@ -1736,6 +1736,11 @@ class RemoteBackend(BackendCapabilities):
         """
         return {k: v for k, v in payload.items() if k not in cls._DECISION_CTX_KEYS}
 
+    def signed_in_email(self) -> str:
+        """The signed-in account's email, empty when unknown (MCP-DECISION-CAPTURE-GAPS-1: never a stated name)."""
+        self._bootstrap_from_api_key()
+        return str(self._session.get("user_email") or "")
+
     def decision_create(self, content: str, **kwargs: Any) -> dict[str, Any]:
         """POST /memory/decisions/create."""
         body: dict[str, Any] = {
@@ -1754,6 +1759,7 @@ class RemoteBackend(BackendCapabilities):
             "rationale",
             "constraints",
             "valid_start_time",
+            "source_type",
         ):
             value = kwargs.get(key)
             if value is not None:
@@ -1850,6 +1856,7 @@ class RemoteBackend(BackendCapabilities):
         recommended_by: str | None = None,
         decided_by: str | None = None,
         replacement_id: str | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any] | None:
         """POST /memory/decisions/{decision_id}/supersede."""
         if replacement_id is not None:
@@ -1864,6 +1871,7 @@ class RemoteBackend(BackendCapabilities):
                 valid_from=valid_from,
                 recommended_by=recommended_by,
                 decided_by=decided_by,
+                source_type=source_type,
             )
             path = f"/memory/decisions/{path_id(decision_id, under='/memory/decisions/')}/supersede"
             result = self._decision_request(
@@ -1882,6 +1890,8 @@ class RemoteBackend(BackendCapabilities):
             body["recommended_by"] = recommended_by
         if decided_by is not None:
             body["decided_by"] = decided_by
+        if source_type is not None:
+            body["source_type"] = source_type
         if rejected_alternatives is not None:
             body["rejected_alternatives"] = rejected_alternatives
         if rationale is not None:
@@ -2076,6 +2086,7 @@ class RemoteBackend(BackendCapabilities):
         requirements: list[dict[str, Any]],
         domain: str | None = None,
         tags: list[str] | None = None,
+        source_type: str | None = None,
     ) -> dict[str, Any]:
         """POST /memory/decisions/pending/create."""
         body: dict[str, Any] = {"content": content, "requirements": requirements}
@@ -2083,6 +2094,8 @@ class RemoteBackend(BackendCapabilities):
             body["domain"] = domain
         if tags:
             body["tags"] = tags
+        if source_type is not None:
+            body["source_type"] = source_type
         return self._decision_request(
             "POST", "/memory/decisions/pending/create", json=body
         )
