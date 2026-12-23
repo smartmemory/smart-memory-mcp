@@ -253,10 +253,18 @@ def test_e11_no_checkpoint_is_an_explicit_none(local, preset):
 SERVICE_DIR = Path(__file__).resolve().parents[1].parent / "smart-memory-service"
 if not SERVICE_DIR.is_dir():  # a .worktrees/<branch> checkout sits two levels deeper
     SERVICE_DIR = Path(__file__).resolve().parents[3] / "smart-memory-service"
+#: Users are provisioned inside the service process, the only one that holds its test config, database name and secret.
+REMOTE_USERS = 3
 SERVE = (
-    "import sys, tests.conftest\n"
+    "import json, sys, tests.conftest\n"
     "from service import app, startup_handler\n"
     "startup_handler()\n"
+    "from fastapi.testclient import TestClient\n"
+    "from service_common.testing import signup_user\n"
+    "client = TestClient(app)\n"
+    "users = [signup_user(client) for _ in range(int(sys.argv[3]))]\n"
+    "with open(sys.argv[2], 'w') as handle:\n"
+    "    json.dump(users, handle)\n"
     "import uvicorn\n"
     "uvicorn.run(app, host='127.0.0.1', port=int(sys.argv[1]), log_level='warning')\n"
 )
@@ -277,19 +285,21 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="module")
-def service_url(tmp_path_factory):
+def service(tmp_path_factory):
+    """(base URL, fresh users) of the real service app on a free port."""
     if not (SERVICE_DIR / "service.py").is_file():
         pytest.skip(f"no smart-memory-service checkout at {SERVICE_DIR}")
     mongo = os.environ.get("MONGODB_PORT")
     if not mongo or mongo == "9013" or not _listening(os.environ.get("MONGODB_HOST", "localhost"), int(mongo)):
         pytest.skip("no throwaway MongoDB named by MONGODB_PORT")
     port = _free_port()
-    log_path = tmp_path_factory.mktemp("service") / "service.log"
+    scratch = tmp_path_factory.mktemp("service")
+    log_path, users_path = scratch / "service.log", scratch / "users.json"
     env = dict(os.environ, SMARTMEMORY_CHECKPOINTS="on")
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(SERVICE_DIR), env.get("PYTHONPATH")]))
     with log_path.open("w") as log_file:
         process = subprocess.Popen(
-            [sys.executable, "-c", SERVE, str(port)], cwd=SERVICE_DIR, env=env, stdout=log_file, stderr=log_file
+            [sys.executable, "-c", SERVE, str(port), str(users_path), str(REMOTE_USERS)], cwd=SERVICE_DIR, env=env, stdout=log_file, stderr=log_file
         )
         try:
             deadline = time.monotonic() + 180
@@ -297,7 +307,7 @@ def service_url(tmp_path_factory):
                 if process.poll() is not None or time.monotonic() > deadline:
                     pytest.fail(f"service did not start:\n{log_path.read_text()[-4000:]}")
                 time.sleep(0.5)
-            yield f"http://127.0.0.1:{port}"
+            yield f"http://127.0.0.1:{port}", json.loads(users_path.read_text())
         finally:
             process.terminate()
             try:
@@ -307,14 +317,11 @@ def service_url(tmp_path_factory):
 
 
 @pytest.fixture
-def remote(monkeypatch, service_url):
+def remote(monkeypatch, service):
     """RemoteBackend with a fresh user's own token, so each test has an empty workspace."""
-    httpx = pytest.importorskip("httpx")
-    signup_user = pytest.importorskip("service_common.testing").signup_user
-    key = os.environ.get("SMARTMEMORY_TEST_PROVISIONING_KEY", "synthetic-test-provisioning-key")
-    with httpx.Client(base_url=service_url, headers={"X-Test-Provisioning-Key": key}, timeout=60) as client:
-        user = signup_user(client)
-    backend = RemoteBackend(api_url=service_url, api_key=user["access_token"], team_id=user["workspace_id"])
+    url, users = service
+    user = users.pop()
+    backend = RemoteBackend(api_url=url, api_key=user["access_token"], team_id=user["workspace_id"])
     return server(monkeypatch, backend), backend
 
 
