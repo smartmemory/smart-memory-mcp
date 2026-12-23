@@ -173,11 +173,11 @@ class TestToolRegistration:
         assert data["names"] == FREE_TOOLS
 
     def test_pro_tier_tool_count(self):
-        """PRO tier registers exactly 87 remote tools (+decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed)."""
+        """PRO tier registers exactly 89 remote tools (+memory_checkpoint_save/_get CONTINUITY-MCP-1; +decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed)."""
         env = _clean_env(SMARTMEMORY_API_KEY="sk_test_key_123")
         data = _run_snippet(env)
-        assert data["count"] == 87, (
-            f"Expected 87 remote PRO tools, got {data['count']}: {data['names']}"
+        assert data["count"] == 89, (
+            f"Expected 89 remote PRO tools, got {data['count']}: {data['names']}"
         )
         assert {"code_blame", "code_read_transcript", "peer_chat"}.isdisjoint(
             data["names"]
@@ -189,13 +189,13 @@ class TestToolRegistration:
             assert tool in data["names"], f"FREE tool {tool!r} missing from PRO tier"
 
     def test_pro_plus_tier_tool_count(self):
-        """PRO_PLUS tier registers exactly 124 remote tools (+decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed; +4 OUTREACH-MARIUS-HITL-SURFACE-1: review_queue_list/settle, supersession_policy_get/set; +2 part 7: review_approval_get/set)."""
+        """PRO_PLUS tier registers exactly 126 remote tools (+memory_checkpoint_save/_get CONTINUITY-MCP-1; +decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed; +4 OUTREACH-MARIUS-HITL-SURFACE-1: review_queue_list/settle, supersession_policy_get/set; +2 part 7: review_approval_get/set)."""
         env = _clean_env(
             SMARTMEMORY_API_KEY="sk_test_key_123", SMARTMEMORY_MCP_FULL_TOOLS="true"
         )
         data = _run_snippet(env)
-        assert data["count"] == 124, (
-            f"Expected 124 remote PRO_PLUS tools, got {data['count']}: {data['names']}"
+        assert data["count"] == 126, (
+            f"Expected 126 remote PRO_PLUS tools, got {data['count']}: {data['names']}"
         )
         assert {
             "review_queue_list",
