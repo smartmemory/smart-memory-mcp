@@ -6,7 +6,7 @@ mcp-name: ai.smartmemory/smartmemory-mcp
 
 ## Overview
 
-MCP server exposing SmartMemory operations to MCP-compatible clients (Claude Desktop, Cursor, etc.). Implements the full memory toolset (add, search, recall, decisions, plans, anchors, code-index) and routes to either a local SmartMemory instance or a remote `smart-memory-service` API endpoint.
+MCP server exposing SmartMemory operations to MCP-compatible clients (Claude Desktop, Cursor, etc.). Implements the full memory toolset (add, search, recall, decisions, code-index; plans and anchors on a local store only) and routes to either a local SmartMemory instance or a remote `smart-memory-service` API endpoint.
 
 ## Status
 
@@ -84,6 +84,14 @@ every MCP process, 1.6-4 GB per Claude Code session.
 The `smartmemory` CLI config's `mode = "local"` is not an opt-in for the MCP; it is
 logged once. The transcript tools (`transcript_search` and friends) read a local
 store, so they still open it in-process on first use, with a WARNING.
+
+Tools with no remote implementation are not listed over a remote service, and a call to one is an
+error (`isError`), never a text answer: the anchor tools, `memory_plan_create`, `memory_plan_active`,
+`memory_plan_update_task`, `memory_log_failure`, `memory_check_failure`, `evolution_trigger`,
+`evolution_synthesize_*`, `evolution_reinforce_opinions`, `clustering_run`, `insight_health`,
+`insight_reflect`, `insight_maintenance_status`, `insight_personalize`, `insight_feedback` and
+`insight_ground`. In every mode a missing `smartmemory` package or a backend that does not answer is an
+error too.
 
 ## Local session rule checks
 
@@ -182,7 +190,7 @@ Code indexing reports clean, partial and failed file counts plus acceptance, sta
 
 Local `code_effects(directory, repo_name=None)` scans Python effects through the shared engine without opening a memory store. Hosted `code_effects(repo, source_snapshot, limit=20, offset=0)` reads uploaded `fa_snapshot` records in the selected workspace. It accepts no filesystem path. Upload the engine's `snapshot_record` payload through existing declared-record ingestion first. Repository rules belong in the scanned checkout's `.smartmemory-effects.json`.
 
-Stdio advertises 47 tools in FREE, 87 in PRO and 124 in PRO+ (counts pinned by `tests/test_tier_registration.py`). PRO+ includes the conflict review queue (`review_queue_list`, `review_queue_settle`), the supersession policy (`supersession_policy_get`, `supersession_policy_set`) and who may approve reviews (`review_approval_get`, `review_approval_set`). On a local store the policy and approval tools read and set the store's own settings, and may only tighten them. By default only a person approves a review, so the assistant's settle call is refused until a person sets approval to anyone. `list_workspaces` is available in every tier.
+Stdio against the hosted service advertises 47 tools in FREE, 77 in PRO and 103 in PRO+ (counts pinned by `tests/test_tier_registration.py`). PRO+ includes the conflict review queue (`review_queue_list`, `review_queue_settle`), the supersession policy (`supersession_policy_get`, `supersession_policy_set`) and who may approve reviews (`review_approval_get`, `review_approval_set`). On a local store the policy and approval tools read and set the store's own settings, and may only tighten them. By default only a person approves a review, so the assistant's settle call is refused until a person sets approval to anyone. `list_workspaces` is available in every tier.
 
 Hosted mode advertises 35 tools, an explicit allowlist rather than a tier:
 

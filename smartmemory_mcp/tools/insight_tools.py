@@ -164,13 +164,9 @@ def register(mcp):
     @graceful
     def insight_plugins() -> str:
         """List available extractors and enrichers."""
-        try:
-            from smartmemory.plugins.manager import get_plugin_manager
+        from smartmemory.plugins.manager import get_plugin_manager
 
-            manager = get_plugin_manager()
-            registry = manager.registry
-        except ImportError:
-            return "Plugin system not initialized."
+        registry = get_plugin_manager().registry
 
         parts = ["Available Plugins:\n"]
 

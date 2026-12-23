@@ -40,7 +40,9 @@ def register(mcp):
         # Challenger expects MemoryItem objects — requires local SmartMemory instance
         sm = getattr(backend, "_mem", None)
         if sm is None:
-            return "reasoning_challenge requires local backend (smartmemory package)"
+            raise NotImplementedError(
+                "reasoning_challenge requires local backend (smartmemory package)"
+            )
         challenger = AssertionChallenger(
             sm,
             use_llm=use_llm,
@@ -96,7 +98,9 @@ def register(mcp):
         # Challenger expects MemoryItem objects — requires local SmartMemory instance
         sm = getattr(backend, "_mem", None)
         if sm is None:
-            return "reasoning_resolve_conflict requires local backend (smartmemory package)"
+            raise NotImplementedError(
+                "reasoning_resolve_conflict requires local backend (smartmemory package)"
+            )
         existing_item = sm.get(existing_item_id)
         if not existing_item:
             return f"Memory item not found: {existing_item_id}"

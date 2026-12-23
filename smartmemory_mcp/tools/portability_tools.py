@@ -592,7 +592,7 @@ def register(mcp: Any) -> None:
             original_mode = cfg.mode
         except ImportError:
             shutil.rmtree(temp_root, ignore_errors=True)
-            return "Config management requires the smartmemory package."
+            raise
 
         cfg.mode = target
         save_config(cfg)

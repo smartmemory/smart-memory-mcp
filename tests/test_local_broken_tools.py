@@ -52,8 +52,36 @@ BROKEN = (
 # so it stays advertised in every mode.
 STAYS = ("agent_evaluation_get",)
 
-# All 15 audited tools as (name, expected to be advertised locally). Remote advertises all 15.
+# All 15 audited tools as (name, expected to be advertised locally).
 AUDITED = tuple((tool, True) for tool in BROKEN) + tuple((tool, True) for tool in STAYS)
+
+# What remote hides: operations RemoteBackend does not implement (BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1).
+REMOTE_HIDDEN = {
+    "code_blame",
+    "code_read_transcript",
+    "peer_chat",
+    "memory_anchor_set",
+    "memory_anchor_list",
+    "memory_anchor_clear",
+    "memory_anchor_graduate",
+    "memory_anchor_check_drift",
+    "memory_plan_create",
+    "memory_plan_active",
+    "memory_plan_update_task",
+    "memory_log_failure",
+    "memory_check_failure",
+    "evolution_trigger",
+    "evolution_synthesize_opinions",
+    "evolution_synthesize_observations",
+    "evolution_reinforce_opinions",
+    "clustering_run",
+    "insight_health",
+    "insight_reflect",
+    "insight_maintenance_status",
+    "insight_personalize",
+    "insight_feedback",
+    "insight_ground",
+}
 
 # A row put back for the mechanism tests: the hide still works for the next broken tool.
 SAMPLE = "pattern_list"
@@ -120,7 +148,8 @@ def _remote():
 def test_each_audited_tool_listing_locally_and_remotely(
     monkeypatch, tool, present_locally
 ):
-    assert tool in _names(_server(monkeypatch, _remote()))
+    remote = _names(_server(monkeypatch, _remote()))
+    assert (tool in remote) is (tool not in REMOTE_HIDDEN)
     assert (tool in _names(_server(monkeypatch, _local()))) is present_locally
 
 
@@ -135,10 +164,9 @@ def test_local_list_equals_the_unfiltered_list(
     # both the unfiltered and the local registry would pass the subtraction above.
     assert set(STAYS) <= everything
     assert set(STAYS) <= local
-    # Remote hides only its own pre-existing gates, none of the 14.
+    # Remote hides exactly the operations it does not implement.
     remote = _names(_server(monkeypatch, _remote()))
-    assert everything - remote == {"code_blame", "code_read_transcript", "peer_chat"}
-    assert set(BROKEN) | set(STAYS) <= remote
+    assert everything - remote == REMOTE_HIDDEN
 
 
 def test_a_row_put_back_hides_its_tool_and_refuses_the_call(monkeypatch, one_row_back):
@@ -196,8 +224,8 @@ def test_hosted_surface_is_unchanged():
 
 
 def test_every_backend_has_a_method_behind_the_fixed_tools():
-    """No capability gate is left, so each backend answers the backend method the tool calls:
-    Local runs it, Remote and Hosted refuse it by name (remote client: a follow-up unit)."""
+    """Each backend answers the backend method the tool calls: Local runs it, Remote and Hosted
+    refuse it by name and declare it unsupported (remote client: a follow-up unit)."""
     from smartmemory_mcp.hosted.backend import HostedRemoteBackend
 
     methods = (

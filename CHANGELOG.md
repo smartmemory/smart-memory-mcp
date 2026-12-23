@@ -1,3 +1,9 @@
+## Unreleased - BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1
+
+- fix: over a remote service, 19 tools answered a refusal as ordinary text, so an agent believed a plan, an anchor or a failure was saved. The tools with no remote implementation (anchors, `memory_plan_create`, `_active`, `_update_task`, `memory_log_failure`, evolution runs, `clustering_run`, `insight_health`, `_reflect`, `_maintenance_status`, `_personalize`, `_feedback`, `_ground`) are no longer listed there, and calling one is a tool error. `memory_check_failure` is hidden with them: it said "No prior failures" where none can be logged.
+- fix: in every mode, an operation the backend does not have, a missing `smartmemory` package and a backend that does not answer are tool errors (`isError`), not text.
+- fix: `agent_evaluation_get`, `reasoning_challenge`, `reasoning_resolve_conflict`, `memory_search_advanced` and the zettel tools stay listed remotely and now error there instead of answering a refusal as text (`agent_evaluation_get` answered nothing, which means "no evaluation yet"). The hosted tool list is unchanged. Tests: `tests/test_remote_tools_never_silent.py`, `tests/test_backend_conformance.py`.
+
 ## 2.0.13
 
 Known limits of this version: a decision that replaces another one, or a pending decision, is recorded as stated by the user only once the service it talks to supports it; until then the reply says that it was not recorded that way. When somebody corrects who stated a decision, its evidence stays on the older version, and the reply says so.
