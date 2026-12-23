@@ -29,6 +29,7 @@ from .decision_replies import activation_text, contradiction_lines, readable_req
 from .decision_attribution import with_attribution, with_history_attribution
 from .decision_statement import (
     CONTRADICTED_MARKER,
+    carried_context,
     is_contradicted,
     is_stated,
     recorded_as,
@@ -899,6 +900,9 @@ def register(mcp):
         own conclusion or proposal. Left out, it is recorded as inferred, never as stated by the user.
         It is about the replacement. new_decision_type and new_confidence default to "choice" and 0.9
         for "user", else "inference" and 0.8.
+        To correct only who said a decision, send the same sentence with stated_by "user": the reason,
+        rejected alternatives, constraints, names and type you leave out are carried over from the old
+        decision, and the reply lists them. A value you send, also an empty one, wins.
         recommended_by and decided_by describe only the replacement and are names the user said. Leave
         them out when no name was said: never fill in the account's name or email.
         scope_go_lives schedules exact site activation with sponsor fallback. A
@@ -915,13 +919,36 @@ def register(mcp):
         if replacement_id is not None and stated_by is not None:
             return ToolResult(content="replacement_id names a saved decision; drop stated_by. Nothing was written.")
         options = scoped_options(scope_go_lives=scope_go_lives, valid_from=valid_from)
+        given_type = new_decision_type
         new_decision_type, new_confidence, source = write_fields(
             stated_by, new_decision_type, new_confidence, nothing="Nothing was written."
         )
         options.update(source)
         try:
             backend = get_backend()
+            carried_notes: list[str] = []
+            if stated_by == "user" and new_content is not None:
+                # A failed read stops here, before the write: the old context would be lost without a word.
+                carried, carried_notes = carried_context(
+                    withheld_view(backend.decision_get(decision_id)),
+                    new_content,
+                    {
+                        "rationale": rationale,
+                        "rejected_alternatives": rejected_alternatives,
+                        "constraints": constraints,
+                        "recommended_by": recommended_by,
+                        "decided_by": decided_by,
+                        "new_decision_type": given_type,
+                    },
+                )
+                rationale = carried.get("rationale", rationale)
+                rejected_alternatives = carried.get("rejected_alternatives", rejected_alternatives)
+                constraints = carried.get("constraints", constraints)
+                recommended_by = carried.get("recommended_by", recommended_by)
+                decided_by = carried.get("decided_by", decided_by)
+                new_decision_type = carried.get("new_decision_type", new_decision_type)
             attribution, name_notes = stated_names(backend, recommended_by=recommended_by, decided_by=decided_by)
+            name_notes = [*carried_notes, *name_notes]
             options.update(attribution)
             result = backend.decision_supersede(
                 decision_id=decision_id,

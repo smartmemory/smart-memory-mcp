@@ -191,6 +191,8 @@ def test_own_email_is_not_stored_as_a_stated_name(arms):  # N19
     record = stored(ident)
     assert record["decided_by"] is None and record["recommended_by"] == "Sam"
     assert "decided_by was not stored" in text and "decided_by was not stored" in data["message"]
+    ident, text, _, _ = notes.created(call, stated_by="user", decided_by="someone.else@example.org")
+    assert stored(ident)["decided_by"] == "someone.else@example.org" and "not stored" not in text
     said = notes.statement()
     text, data = call("decision_supersede", decision_id=ident, new_content=said, reason="r", decided_by=email)
     assert stored(data["decision_id"])["decided_by"] is None and "decided_by was not stored" in text

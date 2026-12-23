@@ -23,6 +23,8 @@ _USER_DEFAULTS = ("choice", 0.9)
 _OTHER_DEFAULTS = ("inference", 0.8)
 #: Characters of the reason, and of the rejected alternatives, in a list or search row.
 ROW_WHY_CHARS = 200
+#: What a correction of who said it takes over from the old decision, when the caller leaves it out.
+CARRIED = ("rationale", "rejected_alternatives", "constraints", "recommended_by", "decided_by")
 CONTRADICTED_MARKER = "⟨contradicted by recorded evidence⟩"
 
 
@@ -51,41 +53,97 @@ def stated_names(backend: Any, **names: Optional[str]) -> tuple[dict[str, str], 
     """The names to store, and one line per name that needs a word to the assistant.
 
     The signed-in account's own email is the assistant's filler, not something the user stated: it is not stored.
-    A local store has no account to compare with, so an email address is stored and pointed out."""
+    A local store has no account to compare with, so an email address is stored and pointed out. A signed-in backend
+    whose account email cannot be read is not that case: an email address is then left out, and the reply says so."""
     kept: dict[str, str] = {}
     notes: list[str] = []
     account = getattr(backend, "signed_in_email", None)
-    own = account() if callable(account) and any(names.values()) else None
-    own = own.strip().casefold() if isinstance(own, str) else ""
+    signed_in = callable(account)
+    own = _bare_email(account()) if signed_in and any(_bare_email(value) for value in names.values()) else ""
     for field, value in names.items():
-        if value is None:
+        if value is None or not value.strip():
             continue
-        if own and value.strip().casefold() == own:
+        email = _bare_email(value)
+        if email and email == own:
             notes.append(
                 f"{field} was not stored: it is the signed-in account's own email, not a name the user stated. "
                 "Send the name the user said, or leave it out."
             )
             continue
+        if email and signed_in and not own:
+            logger.warning("%s not stored: an email address, and the signed-in account could not be read", field)
+            notes.append(
+                f"{field} was not stored: it is an email address, and the signed-in account could not be read to tell "
+                "whether it is the account's own. Send the name the user said."
+            )
+            continue
         kept[field] = value
-        if not own and "@" in value and " " not in value.strip():
+        if email and not signed_in:
             notes.append(f"{field} is an email address. Keep it only if the user said it, else leave {field} out.")
     return kept, notes
+
+
+def _bare_email(value: Any) -> str:
+    """``value`` folded for comparison when it is an email address and nothing else, else empty."""
+    text = value.strip().removeprefix("<").removesuffix(">").strip().casefold() if isinstance(value, str) else ""
+    return text if "@" in text and " " not in text else ""
+
+
+# === Correcting who said it ===
+
+
+def carried_context(old: Any, new_content: str, given: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """What a correction ("the user did say this") takes over from the decision it replaces, and what to tell.
+
+    Only for the same sentence: a different one has its own reason. ``given`` holds the caller's values; one that was
+    given, also an empty one, wins. Domain and tags are taken over by core. The old decision is not changed."""
+    if not old or _sentence(_get(old, "content")) != _sentence(new_content):
+        return {}, []
+    old_id = _get(old, "decision_id")
+    fields = {name: _get(old, name) for name in CARRIED if given.get(name) is None and _get(old, name)}
+    old_type = _get(old, "decision_type")
+    if given.get("new_decision_type") is None and old_type and old_type != _OTHER_DEFAULTS[0]:
+        fields["new_decision_type"] = old_type
+    left = []
+    for name, label in (("evidence_ids", "supporting evidence"), ("contradicting_ids", "contradicting evidence")):
+        if ids := list(_get(old, name) or []):
+            shown = ", ".join(str(item) for item in ids[:5])
+            left.append(f"{label} ({shown}{f' and {len(ids) - 5} more' if len(ids) > 5 else ''})")
+    if start := _get(old, "valid_start_time"):
+        left.append(f"start date ({start})")
+    if type_fields := _get(old, "type_fields"):
+        left.append(f"type fields ({', '.join(sorted(type_fields))})")
+    notes = []
+    if fields:
+        words = ", ".join(name.removeprefix("new_").replace("_", " ") for name in fields)
+        notes.append(f"Carried over from decision {old_id}: {words}.")
+    if left:
+        notes.append(f"Not carried over, still on decision {old_id}: {'; '.join(left)}. Tell the user if it matters.")
+    return fields, notes
+
+
+def _sentence(text: Any) -> str:
+    return " ".join(str(text or "").split()).rstrip(".").casefold()
 
 
 def saved_source(backend: Any, reply: Any, stated_by: Optional[str], decision_id: Optional[str]) -> Optional[str]:
     """The source the record really has: the reply's own, else (a service that does not echo it) one read of the record.
 
-    None when it cannot be told. Never turns a finished write into an error."""
+    None when it cannot be told. Never turns a finished write into an error. Exactly one WARNING when a decision sent
+    as stated by the user is not confirmed as stored that way."""
     source = _get(reply, "source_type")
-    if source or stated_by != "user":
-        return source
-    if decision_id:
+    if stated_by != "user":
+        return source or "inferred"  # no source was sent: the store's own default
+    failed = ""
+    if not source and decision_id:
         try:
             source = _get(backend.decision_get(decision_id) or {}, "source_type")
         except Exception as error:
-            logger.warning("Could not read back who stated the saved decision (%s)", type(error).__name__)
+            failed = f" (reading it back failed: {type(error).__name__})"
     if source != EXPLICIT:
-        logger.warning("A decision sent as stated by the user was answered with source %s", source or "unknown")
+        logger.warning(
+            "A decision sent as stated by the user was answered with source %s%s", source or "unknown", failed
+        )
     return source
 
 
@@ -108,7 +166,8 @@ def recorded_as(stated_by: Optional[str], source: Optional[str], decision_id: Op
         return f'{line} When the user states a decision, send stated_by="user".'
     return (
         f"{line} If the user did state it, correct it with decision_supersede: decision_id {decision_id}, the same "
-        'sentence as new_content, stated_by="user".'
+        'sentence as new_content, stated_by="user" and a reason. What you leave out (rationale, rejected_alternatives, '
+        "constraints, recommended_by, decided_by) is carried over."
     )
 
 

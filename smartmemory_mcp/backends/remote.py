@@ -281,6 +281,10 @@ class RemoteBackend(BackendCapabilities):
         if self._session["_bootstrapped"] or not self._session["access_token"]:
             return
         self._session["_bootstrapped"] = True
+        self._read_account()
+
+    def _read_account(self) -> None:
+        """One /auth/me read into the session. Best-effort: a failure leaves the session as it is."""
         try:
             r = httpx.get(
                 f"{self._api_url}/auth/me",
@@ -292,7 +296,7 @@ class RemoteBackend(BackendCapabilities):
             )
             if r.status_code == 200:
                 user = r.json()
-                self._session["user_email"] = user.get("email", "")
+                self._session["user_email"] = user.get("email") or ""
                 self._session["tenant_id"] = user.get("tenant_id") or ""
                 if not self._session["team_id"]:
                     discovered = user.get("default_team_id") or ""
@@ -1737,8 +1741,11 @@ class RemoteBackend(BackendCapabilities):
         return {k: v for k, v in payload.items() if k not in cls._DECISION_CTX_KEYS}
 
     def signed_in_email(self) -> str:
-        """The signed-in account's email, empty when unknown (MCP-DECISION-CAPTURE-GAPS-1: never a stated name)."""
+        """The signed-in account's email (MCP-DECISION-CAPTURE-GAPS-1: never a stated name). Empty = could not be read,
+        also after a second lookup, which is not the same as having no account."""
         self._bootstrap_from_api_key()
+        if not self._session.get("user_email") and self._session["access_token"]:
+            self._read_account()
         return str(self._session.get("user_email") or "")
 
     def decision_create(self, content: str, **kwargs: Any) -> dict[str, Any]:

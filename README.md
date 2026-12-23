@@ -204,7 +204,13 @@ given (a pending decision keeps its own type and confidence). Send `"agent"` for
 it is stored as `inferred`, and the reply says so and how to correct it. The reply reports what the store kept: a service
 that does not keep the source on a replacement is reported as such, never as "stated by the user".
 `decided_by` and `recommended_by` are names the user said. The signed-in account's own email is not stored there, and the
-reply says so. A local store has no account to compare with, so an email address is stored and pointed out.
+reply says so. When the signed-in account cannot be read, an email address is left out and the reply says so. A local
+store has no account to compare with, so an email address is stored and pointed out.
+
+To correct only who said a decision, call `decision_supersede` with the same sentence, a reason and `stated_by="user"`.
+The rationale, rejected alternatives, constraints, names, type, domain and tags you leave out are carried over from the old
+decision. A value you send wins, also an empty one. The reply lists what was carried over, and names what stays only on the
+old decision (evidence, start date, type fields).
 
 A decision reply names the decision (id and statement) in its text and in its structured content (`decision_id`,
 `content`, and `message`, the whole text again, because some clients show only the structured content).

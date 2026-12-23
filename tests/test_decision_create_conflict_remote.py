@@ -168,7 +168,11 @@ def test_an_unavailable_check_says_nothing_was_recorded(monkeypatch):
     assert result.structured_content == {
         "recorded": False,
         "check_error": "effects_judge_unavailable",
+        "decision_id": None,
+        "content": "Site 07 source data verification is weekly.",
+        "message": text,
     }
+    assert "Site 07 source data verification is weekly." in text
 
 
 def test_choices_are_refused_in_local_mode_never_dropped(monkeypatch):

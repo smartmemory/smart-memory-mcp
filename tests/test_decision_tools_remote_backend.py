@@ -199,7 +199,7 @@ def test_supersede_posts_the_replacement(monkeypatch):
         "rationale": "Regional failover is required",
         "constraints": ["No manual operator"],
     }
-    assert out == "Decision dec_1 superseded.\nNew decision: dec_2"
+    assert out.startswith("Decision dec_1 superseded.\nNew decision: dec_2\nDecision: Use CockroachDB\nRecorded as: inferred")
     assert "user_x" not in out
 
 
@@ -266,6 +266,8 @@ def test_provenance_renders_the_chain(monkeypatch):
     assert out == (
         "Provenance for dec_1:\n"
         "Decision: Use Postgres for the ledger\n"
+        "Rationale: ACID and team familiarity\n"
+        "Rejected alternatives: DynamoDB\n"
         "Selected decision: dec_1\n"
         "Evidence: 1 items\n"
         "Superseded: 1 decisions\n"
