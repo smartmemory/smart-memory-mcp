@@ -325,9 +325,32 @@ def remote(monkeypatch, service):
     return server(monkeypatch, backend), backend
 
 
+def remote_invoice_plan(backend) -> tuple[str, list[str]]:
+    """The same plan through the service's plan routes; the remote backend has no plan writes of its own."""
+    created = backend._request(
+        "POST",
+        "/memory/plans/create",
+        json={
+            "title": "Ship the invoice export",
+            "tasks": [
+                {"content": "Write the export query"},
+                {"content": "Add the CSV writer", "depends_on": [0]},
+                {"content": "Run the export on the March data", "depends_on": [1]},
+                {"content": "Send the file to Dana in finance", "depends_on": [2]},
+            ],
+        },
+    )
+    assert "error" not in created, created
+    plan_id, tasks = created["plan_id"], created["task_ids"]
+    for task_id, status in ((tasks[0], "complete"), (tasks[1], "in_progress")):
+        updated = backend._request("PATCH", f"/memory/plans/{plan_id}/task", json={"task_id": task_id, "status": status})
+        assert "error" not in (updated or {}), updated
+    return plan_id, tasks
+
+
 def test_remote_e1_save_and_read_back(remote):
     mcp, backend = remote
-    plan_id, tasks = invoice_plan(backend)
+    plan_id, tasks = remote_invoice_plan(backend)
     note_id = backend.add(N1_TEXT)
     assert isinstance(note_id, str)
 
@@ -342,7 +365,7 @@ def test_remote_e1_save_and_read_back(remote):
 
 def test_remote_refusal_keeps_the_contract_code(remote):
     mcp, backend = remote
-    plan_id, tasks = invoice_plan(backend)
+    plan_id, tasks = remote_invoice_plan(backend)
     answer = call(
         mcp,
         "memory_checkpoint_save",
