@@ -618,7 +618,8 @@ def register(mcp):
                     content=content,
                     check_error=down.check_error,
                 )
-            decision_id = _field(decision, "decision_id")
+            # A replacement on a date answers its id as new_item_id; a held or cancelled one has none.
+            decision_id = _field(decision, "decision_id") or _field(decision, "new_item_id")
             said = _field(decision, "content") or content
             held = _choice_reply(decision, said)
             if held is not None:

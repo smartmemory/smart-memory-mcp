@@ -17,13 +17,13 @@ def counts_summary(counts: Mapping[str, int]) -> str:
     return f"{conflicts} {noun} · {counts['replaced']} replaced · {counts['to_review']} to review"
 
 
-def reply(text: str, **fields: Any) -> ToolResult:
+def reply(text: str, /, **fields: Any) -> ToolResult:
     """One decision write's answer. ``message`` repeats the text: a client that gets structured content shows that
     instead of the text, so what the text says must be in it too (MCP-DECISION-CAPTURE-GAPS-1)."""
     return ToolResult(content=text, structured_content={**fields, "message": text})
 
 
-def write_reply(text: str, backend: MemoryBackend, effects_of: str, **saved: Any) -> ToolResult:
+def write_reply(text: str, backend: MemoryBackend, effects_of: str, /, **saved: Any) -> ToolResult:
     """Attach the standing counts of ``effects_of`` without turning a completed write into a retryable tool error.
     ``saved`` says what was written (its id and statement)."""
     try:

@@ -150,8 +150,30 @@ def arms(hosted_server, api_url, test_tenant, second_tenant, policy):
             sdk.close()
 
 
+def _service_keeps_source() -> bool:
+    """Whether this service takes ``source_type`` on a replacement and a pending decision (its part of this unit)."""
+    from memory_service.api.routes.decisions import CreatePendingDecisionRequest, SupersedeRequest
+
+    return all("source_type" in model.model_fields for model in (CreatePendingDecisionRequest, SupersedeRequest))
+
+
+def _needs_service_part() -> None:
+    if not _service_keeps_source():
+        pytest.skip("this service drops who stated a replacement; test_an_older_service_is_told_as_it_is covers it")
+
+
+NEEDS_SERVICE_PART = {
+    notes.the_correction_works,
+    notes.a_stated_replacement_is_stated,
+    notes.a_scheduled_replacement_is_stated,
+    notes.a_stated_pending_decision,
+}
+
+
 @notes.each_note
 def test_note(arms, note):
+    if note in NEEDS_SERVICE_PART:
+        _needs_service_part()
     call, stored, *_ = arms[0]
     note(call, stored)
 
@@ -174,7 +196,35 @@ def test_own_email_is_not_stored_as_a_stated_name(arms):  # N19
     assert stored(data["decision_id"])["decided_by"] is None and "decided_by was not stored" in text
 
 
+def test_an_older_service_is_told_as_it_is(arms, policy, caplog):  # N9
+    """A service without its part of this unit stores a replacement as inferred: the reply must not claim otherwise."""
+    if _service_keeps_source():
+        pytest.skip("this service keeps who stated a replacement")
+    call, stored, *_ = arms[0]
+    claim = "Recorded as: stated by the user"
+    for extra in ({}, {"scope_go_lives": [{"scope": None, "valid_from": "2999-01-01T00:00:00Z"}]}):
+        old, *_ = notes.created(call)
+        said = notes.statement()
+        caplog.clear()
+        text, data = call("decision_supersede", decision_id=old, new_content=said, reason="r", stated_by="user", **extra)
+        record = stored(data["decision_id"])
+        assert (record["source_type"], record["decision_type"], record["confidence"]) == ("inferred", "choice", 0.9)
+        assert "not recorded as stated by the user" in text and claim not in text and said in text
+        assert data["source_type"] == "inferred" and "answered with source inferred" in caplog.text
+    text, _ = call(
+        "decision_create_pending", content=notes.statement(), stated_by="user",
+        requirements=[{"description": "load test", "requirement_type": "evidence"}],
+    )
+    assert "not recorded as stated by the user" in text and claim not in text
+    old, *_ = notes.created(call)
+    policy["value"] = "propose"
+    text, data = call("decision_supersede", decision_id=old, new_content=notes.statement(), reason="r", stated_by="user")
+    assert data["status"] == "held_for_review" and data["source_type"] is None
+    assert "did not confirm" in text and claim not in text
+
+
 def test_held_replacement_keeps_who_said_it_through_approval(arms, policy):  # N6, N13
+    _needs_service_part()
     call, stored, _, sdk = arms[0]
     ident, *_ = notes.created(call)
     policy["value"] = "propose"
