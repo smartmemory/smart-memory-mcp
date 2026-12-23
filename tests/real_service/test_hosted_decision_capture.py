@@ -58,11 +58,7 @@ def api_url(real_app):
 
     port = _port()
     assert 19000 <= port <= 19999, port
-    server = uvicorn.Server(
-        uvicorn.Config(
-            real_app, host="127.0.0.1", port=port, log_level="warning", lifespan="off"
-        )
-    )
+    server = uvicorn.Server(uvicorn.Config(real_app, host="127.0.0.1", port=port, log_level="warning", lifespan="off"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + 30
@@ -99,9 +95,7 @@ def policy(monkeypatch):
     from service_common.workspaces import settings
 
     state = {"value": "retire"}
-    monkeypatch.setattr(
-        settings, "runtime_supersession", lambda tenant_id, workspace_id: state["value"]
-    )
+    monkeypatch.setattr(settings, "runtime_supersession", lambda tenant_id, workspace_id: state["value"])
     return state
 
 
@@ -121,12 +115,7 @@ def _arm(server, api: str, tenant: dict):
     from smartmemory_client import SmartMemoryClient
 
     from smartmemory_mcp.hosted.exchange import ExchangeCache
-    from smartmemory_mcp.hosted.identity import (
-        HostedIdentity,
-        VerifiedIdentity,
-        build_hosted_backend,
-        current_identity,
-    )
+    from smartmemory_mcp.hosted.identity import HostedIdentity, VerifiedIdentity, build_hosted_backend, current_identity
 
     workspace = tenant.get("workspace_id") or tenant["team_id"]
     verified = VerifiedIdentity(
@@ -146,17 +135,13 @@ def _arm(server, api: str, tenant: dict):
 
     def call(name, **arguments):
         backend = build_hosted_backend(verified, workspace, api_url=api, cache=cache)
-        token = current_identity.set(
-            HostedIdentity(verified=verified, team_id=workspace, backend=backend)
-        )
+        token = current_identity.set(HostedIdentity(verified=verified, team_id=workspace, backend=backend))
         try:
             return plain(name, **arguments)
         finally:
             current_identity.reset(token)
 
-    sdk = SmartMemoryClient(
-        base_url=api, token=tenant["access_token"], workspace_id=workspace
-    )
+    sdk = SmartMemoryClient(base_url=api, token=tenant["access_token"], workspace_id=workspace)
 
     def stored(ident):
         record = sdk._request("GET", f"/memory/decisions/{ident}")
@@ -167,9 +152,7 @@ def _arm(server, api: str, tenant: dict):
 
 @pytest.fixture
 def arms(hosted_server, api_url, test_tenant, second_tenant, policy):
-    made = [
-        _arm(hosted_server, api_url, tenant) for tenant in (test_tenant, second_tenant)
-    ]
+    made = [_arm(hosted_server, api_url, tenant) for tenant in (test_tenant, second_tenant)]
     try:
         yield made
     finally:
@@ -179,22 +162,14 @@ def arms(hosted_server, api_url, test_tenant, second_tenant, policy):
 
 def _service_keeps_source() -> bool:
     """Whether this service takes ``source_type`` on a replacement and a pending decision (its part of this unit)."""
-    from memory_service.api.routes.decisions import (
-        CreatePendingDecisionRequest,
-        SupersedeRequest,
-    )
+    from memory_service.api.routes.decisions import CreatePendingDecisionRequest, SupersedeRequest
 
-    return all(
-        "source_type" in model.model_fields
-        for model in (CreatePendingDecisionRequest, SupersedeRequest)
-    )
+    return all("source_type" in model.model_fields for model in (CreatePendingDecisionRequest, SupersedeRequest))
 
 
 def _needs_service_part() -> None:
     if not _service_keeps_source():
-        pytest.skip(
-            "this service drops who stated a replacement; test_an_older_service_is_told_as_it_is covers it"
-        )
+        pytest.skip("this service drops who stated a replacement; test_an_older_service_is_told_as_it_is covers it")
 
 
 NEEDS_SERVICE_PART = {
@@ -215,43 +190,22 @@ def test_note(arms, note):
 
 def test_raw_create_result(arms):
     """What a client receives, printed for the report."""
-    text, data = arms[0][0](
-        "decision_create", content=notes.statement(), rationale=notes.WHY
-    )
+    text, data = arms[0][0]("decision_create", content=notes.statement(), rationale=notes.WHY)
     print("RAW decision_create structured_content:", json.dumps(data, sort_keys=True))
     print("RAW decision_create text:", text)
 
 
 def test_own_email_is_not_stored_as_a_stated_name(arms):  # N19
     call, stored, email, _ = arms[0]
-    ident, text, data, _ = notes.created(
-        call, stated_by="user", decided_by=email.upper(), recommended_by="Sam"
-    )
+    ident, text, data, _ = notes.created(call, stated_by="user", decided_by=email.upper(), recommended_by="Sam")
     record = stored(ident)
     assert record["decided_by"] is None and record["recommended_by"] == "Sam"
-    assert (
-        "decided_by was not stored" in text
-        and "decided_by was not stored" in data["message"]
-    )
-    ident, text, _, _ = notes.created(
-        call, stated_by="user", decided_by="someone.else@example.org"
-    )
-    assert (
-        stored(ident)["decided_by"] == "someone.else@example.org"
-        and "not stored" not in text
-    )
+    assert "decided_by was not stored" in text and "decided_by was not stored" in data["message"]
+    ident, text, _, _ = notes.created(call, stated_by="user", decided_by="someone.else@example.org")
+    assert stored(ident)["decided_by"] == "someone.else@example.org" and "not stored" not in text
     said = notes.statement()
-    text, data = call(
-        "decision_supersede",
-        decision_id=ident,
-        new_content=said,
-        reason="r",
-        decided_by=email,
-    )
-    assert (
-        stored(data["decision_id"])["decided_by"] is None
-        and "decided_by was not stored" in text
-    )
+    text, data = call("decision_supersede", decision_id=ident, new_content=said, reason="r", decided_by=email)
+    assert stored(data["decision_id"])["decided_by"] is None and "decided_by was not stored" in text
 
 
 def test_an_older_service_is_told_as_it_is(arms, policy, caplog):  # N9
@@ -260,52 +214,23 @@ def test_an_older_service_is_told_as_it_is(arms, policy, caplog):  # N9
         pytest.skip("this service keeps who stated a replacement")
     call, stored, *_ = arms[0]
     claim = "Recorded as: stated by the user"
-    for extra in (
-        {},
-        {"scope_go_lives": [{"scope": None, "valid_from": "2999-01-01T00:00:00Z"}]},
-    ):
+    for extra in ({}, {"scope_go_lives": [{"scope": None, "valid_from": "2999-01-01T00:00:00Z"}]}):
         old, *_ = notes.created(call)
         said = notes.statement()
         caplog.clear()
-        text, data = call(
-            "decision_supersede",
-            decision_id=old,
-            new_content=said,
-            reason="r",
-            stated_by="user",
-            **extra,
-        )
+        text, data = call("decision_supersede", decision_id=old, new_content=said, reason="r", stated_by="user", **extra)
         record = stored(data["decision_id"])
-        assert (
-            record["source_type"],
-            record["decision_type"],
-            record["confidence"],
-        ) == ("inferred", "choice", 0.9)
-        assert (
-            "not recorded as stated by the user" in text
-            and claim not in text
-            and said in text
-        )
-        assert (
-            data["source_type"] == "inferred"
-            and "answered with source inferred" in caplog.text
-        )
+        assert (record["source_type"], record["decision_type"], record["confidence"]) == ("inferred", "choice", 0.9)
+        assert "not recorded as stated by the user" in text and claim not in text and said in text
+        assert data["source_type"] == "inferred" and "answered with source inferred" in caplog.text
     text, _ = call(
-        "decision_create_pending",
-        content=notes.statement(),
-        stated_by="user",
+        "decision_create_pending", content=notes.statement(), stated_by="user",
         requirements=[{"description": "load test", "requirement_type": "evidence"}],
     )
     assert "not recorded as stated by the user" in text and claim not in text
     old, *_ = notes.created(call)
     policy["value"] = "propose"
-    text, data = call(
-        "decision_supersede",
-        decision_id=old,
-        new_content=notes.statement(),
-        reason="r",
-        stated_by="user",
-    )
+    text, data = call("decision_supersede", decision_id=old, new_content=notes.statement(), reason="r", stated_by="user")
     assert data["status"] == "held_for_review" and data["source_type"] is None
     assert "did not confirm" in text and claim not in text
 
@@ -316,86 +241,39 @@ def test_held_replacement_keeps_who_said_it_through_approval(arms, policy):  # N
     ident, *_ = notes.created(call)
     policy["value"] = "propose"
     said = notes.statement()
-    text, data = call(
-        "decision_supersede",
-        decision_id=ident,
-        new_content=said,
-        reason="r",
-        stated_by="user",
-    )
+    text, data = call("decision_supersede", decision_id=ident, new_content=said, reason="r", stated_by="user")
     assert data["status"] == "held_for_review" and data["decision_id"] is None
     assert data["review_id"] in text and said in text and data["content"] == said
     sdk._request(
-        "POST",
-        f"/memory/reasoning/reviews/{data['review_id']}/settle",
-        json_body={"action": "keep_b", "reason": "ok"},
+        "POST", f"/memory/reasoning/reviews/{data['review_id']}/settle", json_body={"action": "keep_b", "reason": "ok"}
     )
     successor = stored(ident)["superseded_by"]
     assert stored(successor)["source_type"] == "explicit"
 
 
-def test_conflict_choices_carry_statement_and_source(
-    arms, policy, check
-):  # N13: conflict, cancel, replace, held
+def test_conflict_choices_carry_statement_and_source(arms, policy, check):  # N13: conflict, cancel, replace, held
     call, stored, *_ = arms[0]
     rule, _, _, rule_text = notes.created(call)
-    check["contradicts"] = [
-        {"id": rule, "content": rule_text, "kind": "replaces", "why": "same subject"}
-    ]
+    check["contradicts"] = [{"id": rule, "content": rule_text, "kind": "replaces", "why": "same subject"}]
     said = notes.statement()
     text, data = call("decision_create", content=said, stated_by="user")
-    assert (
-        data["recorded"] is False
-        and data["decision_id"] is None
-        and data["content"] == said
-    )
+    assert data["recorded"] is False and data["decision_id"] is None and data["content"] == said
     assert said in text and "conflict_choices" in data["message"]
-    text, data = call(
-        "decision_create",
-        content=said,
-        stated_by="user",
-        conflict_choices={rule: "cancel"},
-    )
-    assert (
-        data["status"] == "cancelled"
-        and data["decision_id"] is None
-        and data["content"] == said
-        and said in text
-    )
+    text, data = call("decision_create", content=said, stated_by="user", conflict_choices={rule: "cancel"})
+    assert data["status"] == "cancelled" and data["decision_id"] is None and data["content"] == said and said in text
     policy["value"] = "propose"
-    text, data = call(
-        "decision_create",
-        content=said,
-        stated_by="user",
-        conflict_choices={rule: "replace"},
-    )
-    assert (
-        data["status"] == "held_for_review"
-        and data["decision_id"] is None
-        and data["content"] == said
-        and said in text
-    )
+    text, data = call("decision_create", content=said, stated_by="user", conflict_choices={rule: "replace"})
+    assert data["status"] == "held_for_review" and data["decision_id"] is None and data["content"] == said and said in text
     policy["value"] = "retire"
     again = notes.statement()
-    text, data = call(
-        "decision_create",
-        content=again,
-        stated_by="user",
-        conflict_choices={rule: "replace"},
-    )
+    text, data = call("decision_create", content=again, stated_by="user", conflict_choices={rule: "replace"})
     assert data["decision_id"] in text and again in text and data["content"] == again
     assert stored(data["decision_id"])["source_type"] == "explicit"
 
 
 def test_other_tenant_sees_nothing_new(arms):  # N17
     (call, *_), (other, *_) = arms
-    ident, _, _, said = notes.created(
-        call, stated_by="user", rationale=notes.WHY, rejected_alternatives=notes.OUT
-    )
+    ident, _, _, said = notes.created(call, stated_by="user", rationale=notes.WHY, rejected_alternatives=notes.OUT)
     for name, arguments in notes._reads(ident, said):
         text = other(name, **arguments)[0]
-        assert (
-            notes.WHY not in text
-            and "DynamoDB" not in text
-            and notes.STATED not in text
-        ), (name, text)
+        assert notes.WHY not in text and "DynamoDB" not in text and notes.STATED not in text, (name, text)
