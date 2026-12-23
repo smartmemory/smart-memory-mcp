@@ -1,10 +1,11 @@
 """SmartMemory Unified MCP Server.
 
 Tiered tool registration:
-  FREE  (41 tools) — no login required, includes the decision suite
-  PRO   (83 tools) — after smartmemory login
-  PRO+  (118 tools) — PRO + SMARTMEMORY_MCP_FULL_TOOLS=true
-(Counts are cumulative registered tools, asserted by tests/test_tier_registration.py.)
+  FREE  (47 tools) — no login required, includes the decision suite
+  PRO   (79 tools) — after smartmemory login
+  PRO+  (105 tools) — PRO + SMARTMEMORY_MCP_FULL_TOOLS=true
+(Cumulative registered tools with the remote backend, asserted by tests/test_tier_registration.py. The local backend
+lists a different set, because it hides what each backend cannot do.)
 
 Backend is independent of tier:
   Local  — default, uses smartmemory package (pip install smartmemory)

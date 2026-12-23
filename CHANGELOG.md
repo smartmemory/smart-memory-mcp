@@ -1,3 +1,8 @@
+## Unreleased - CONTINUITY-PILOT-WAVE-1
+
+- feat (CONTINUITY-MCP-1): `memory_checkpoint_save` and `memory_checkpoint_get` record where work stands (progress, blocker, exactly one next action, sources) and read it back at the start of the next session, on the local and the remote backend. A save never edits an earlier checkpoint. With no checkpoint the answer is `No checkpoint.`, never invented text. A refused save names the contract code and stores nothing. Both are PRO tools. The hosted server does not offer them yet. The local backend needs a smartmemory-core with `smartmemory.checkpoints`.
+- fix (CONTINUITY-PILOT-WAVE-1): a refused checkpoint save or read is an MCP error (`isError`) with the same code and detail, on both backends. "Nothing saved yet" stays a normal answer. An empty `thread` or `plan_id` is refused with `checkpoint_invalid` and the field name instead of selecting other work. A save whose answer names no stored checkpoint reads "not confirmed, look at the thread before saving again".
+
 ## Unreleased - BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1
 
 - fix: over a remote service, 19 tools answered a refusal as ordinary text, so an agent believed a plan, an anchor or a failure was saved. The tools with no remote implementation (anchors, `memory_plan_create`, `_active`, `_update_task`, `memory_log_failure`, evolution runs, `clustering_run`, `insight_health`, `_reflect`, `_maintenance_status`, `_personalize`, `_feedback`, `_ground`) are no longer listed there, and calling one is a tool error. `memory_check_failure` is hidden with them: it said "No prior failures" where none can be logged.
@@ -6,7 +11,6 @@
 
 ## 2.0.13
 
-- feat (CONTINUITY-MCP-1): `memory_checkpoint_save` and `memory_checkpoint_get` record where work stands (progress, blocker, exactly one next action, sources) and read it back at the start of the next session, on the local and the remote backend. A save never edits an earlier checkpoint. With no checkpoint the answer is `No checkpoint.`, never invented text. A refused save names the contract code and stores nothing. Both are PRO tools. The hosted server does not offer them yet. The local backend needs a smartmemory-core with `smartmemory.checkpoints`.
 
 Known limits of this version: a decision that replaces another one, or a pending decision, is recorded as stated by the user only once the service it talks to supports it; until then the reply says that it was not recorded that way. When somebody corrects who stated a decision, its evidence stays on the older version, and the reply says so.
 

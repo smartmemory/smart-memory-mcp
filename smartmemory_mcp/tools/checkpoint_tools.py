@@ -5,8 +5,10 @@ edits an earlier checkpoint. Both backends return the contract's own JSON.
 """
 
 import json
+import re
 from typing import Any, Dict, List, Optional
 
+from fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from ..backends.interface import CheckpointRefused
@@ -15,8 +17,30 @@ from .common import get_backend, graceful
 NO_CHECKPOINT = "No checkpoint."
 
 
-def _refused(what: str, error: CheckpointRefused) -> str:
-    return f"{what} ({error.code}): {error}\n{json.dumps({'detail': error.detail})}"
+NOT_CONFIRMED = (
+    "Checkpoint save not confirmed: the answer named no stored checkpoint, so it may or may not have been stored. "
+    "Call memory_checkpoint_get and look at the thread before saving again."
+)
+_STORED_ID = re.compile(r"ckpt_[0-9a-f]{12}")
+
+
+def _refused(what: str, error: CheckpointRefused) -> ToolError:
+    """A refusal is an MCP error (``isError``), never text a client would read as success."""
+    return ToolError(f"{what} ({error.code}): {error}\n{json.dumps({'detail': error.detail})}")
+
+
+def _refuse_empty(what: str, **selectors: Optional[str]) -> None:
+    """An empty thread or plan_id is refused, not read as "none given": it would select other work."""
+    for field, value in selectors.items():
+        if value == "":
+            detail = {"code": "checkpoint_invalid", "message": f"{field} must not be empty", "field": field}
+            raise _refused(what, CheckpointRefused(detail))
+
+
+def _is_stored(checkpoint: Any) -> bool:
+    if not isinstance(checkpoint, dict) or checkpoint.get("kind") != "stored":
+        return False
+    return bool(_STORED_ID.fullmatch(str(checkpoint.get("checkpoint_id"))))
 
 
 def register(mcp):
@@ -51,6 +75,7 @@ def register(mcp):
         sources: [{"ref_type": "item"|"file"|"commit"|"url"|"job", "ref", "field": "progress"|"blocker"|"next_action"}];
         cite the reference only, never paste a note's text. visibility: "workspace" or "personal".
         """
+        _refuse_empty("Checkpoint not saved", thread=thread, plan_id=plan_id)
         try:
             checkpoint = get_backend().checkpoint_save(
                 progress=progress,
@@ -64,7 +89,9 @@ def register(mcp):
                 agent_id=agent_id,
             )
         except CheckpointRefused as error:
-            return _refused("Checkpoint not saved", error)
+            raise _refused("Checkpoint not saved", error) from error
+        if not _is_stored(checkpoint):
+            raise ToolError(NOT_CONFIRMED)
         return json.dumps(checkpoint, indent=2, default=str)
 
     @mcp.tool(
@@ -85,9 +112,10 @@ def register(mcp):
 
         Name the thread or plan_id when resuming named work.
         """
+        _refuse_empty("Checkpoint not read", thread=thread, plan_id=plan_id)
         try:
             latest = get_backend().checkpoint_latest(thread=thread, plan_id=plan_id)
         except CheckpointRefused as error:
-            return _refused("Checkpoint not read", error)
+            raise _refused("Checkpoint not read", error) from error
         body = json.dumps(latest, indent=2, default=str)
         return f"{NO_CHECKPOINT}\n{body}" if latest["state"] == "none" else body

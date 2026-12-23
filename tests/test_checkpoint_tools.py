@@ -17,6 +17,7 @@ import sys
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 
 pytest.importorskip("smartmemory.checkpoints", reason="needs a smartmemory-core with checkpoints")
@@ -51,6 +52,17 @@ def call(mcp, tool, args=None):
         async with Client(mcp) as client:
             result = await client.call_tool(tool, args or {})
             return result.data if result.data is not None else result.content[0].text
+
+    return asyncio.run(go())
+
+
+def raw(mcp, tool, args=None):
+    """(is_error, text): the MCP error flag as a client sees it, with no exception raised."""
+
+    async def go():
+        async with Client(mcp) as client:
+            result = await client.call_tool(tool, args or {}, raise_on_error=False)
+            return result.is_error, result.content[0].text
 
     return asyncio.run(go())
 
@@ -189,7 +201,7 @@ def test_e4_blocked_stop_supersedes_and_leaves_history_alone(stopped, mem):
 def test_a_refused_save_names_the_code_and_stores_nothing(local, mem):
     mcp, backend = local
     plan_id, tasks = invoice_plan(backend)
-    answer = call(
+    is_error, answer = raw(
         mcp,
         "memory_checkpoint_save",
         {
@@ -198,10 +210,105 @@ def test_a_refused_save_names_the_code_and_stores_nothing(local, mem):
             "plan_id": plan_id,
         },
     )
+    assert is_error is True
     assert answer.startswith("Checkpoint not saved (next_action_not_ready)")
     detail = json.loads(answer.split("\n", 1)[1])["detail"]
     assert sorted(detail["unmet_dependencies"]) == sorted(tasks[1:3])
     assert CheckpointManager(mem).history(thread=plan_id)["checkpoints"] == []
+
+
+def test_a_refused_read_is_an_error_and_nothing_saved_yet_is_not(local, monkeypatch):
+    mcp, _ = local
+    is_error, answer = raw(mcp, "memory_checkpoint_get")
+    assert is_error is False
+    assert answer.startswith("No checkpoint.\n")
+
+    monkeypatch.setenv("SMARTMEMORY_CHECKPOINTS", "off")
+    is_error, answer = raw(mcp, "memory_checkpoint_get")
+    assert is_error is True
+    assert answer.startswith("Checkpoint not read (checkpoints_off)")
+    assert json.loads(answer.split("\n", 1)[1])["detail"]["code"] == "checkpoints_off"
+
+
+# -- Selectors and receipts, no store needed ---------------------------------------------------------------------
+
+ASK = {"text": "Ask Dana", "action_kind": "ask"}
+
+
+class Recording:
+    """A backend that records checkpoint calls and answers every one with ``reply``."""
+
+    def __init__(self, reply=None):
+        self.reply = reply
+        self.calls = []
+
+    def checkpoint_save(self, **kwargs):
+        self.calls.append(("save", kwargs))
+        return self.reply
+
+    def checkpoint_latest(self, **kwargs):
+        self.calls.append(("latest", kwargs))
+        return NONE_JSON
+
+
+@pytest.mark.parametrize("field", ["thread", "plan_id"])
+@pytest.mark.parametrize(
+    "tool, args, what",
+    [
+        ("memory_checkpoint_save", {"progress": "CSV done", "next_action": ASK}, "Checkpoint not saved"),
+        ("memory_checkpoint_get", {}, "Checkpoint not read"),
+    ],
+)
+def test_an_empty_thread_or_plan_id_is_refused_before_the_backend(monkeypatch, tool, args, what, field):
+    backend = Recording()
+    is_error, answer = raw(server(monkeypatch, backend), tool, {**args, field: ""})
+    assert is_error is True
+    assert answer.startswith(f"{what} (checkpoint_invalid)")
+    detail = json.loads(answer.split("\n", 1)[1])["detail"]
+    assert (detail["code"], detail["field"]) == ("checkpoint_invalid", field)
+    assert backend.calls == []
+
+
+def test_leaving_the_selectors_out_still_reaches_the_backend(monkeypatch):
+    backend = Recording()
+    is_error, _ = raw(server(monkeypatch, backend), "memory_checkpoint_get")
+    assert is_error is False
+    assert backend.calls == [("latest", {"thread": None, "plan_id": None})]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        None,
+        {},
+        {"kind": "stored", "checkpoint_id": None},
+        {"kind": "derived", "checkpoint_id": "ckpt_0123456789ab"},
+        {"kind": "stored", "checkpoint_id": "not-an-id"},
+        "ok",
+    ],
+)
+def test_a_save_without_a_stored_receipt_is_not_reported_as_saved(monkeypatch, reply):
+    mcp = server(monkeypatch, Recording(reply))
+    is_error, answer = raw(mcp, "memory_checkpoint_save", {"progress": "CSV done", "next_action": ASK})
+    assert is_error is True
+    assert "not confirmed" in answer
+    assert "look at the thread before saving again" in answer
+    assert "CSV done" not in answer and "Ask Dana" not in answer
+
+
+@pytest.mark.parametrize("status, body", [(200, b"{}"), (204, b""), (200, b"[]")])
+def test_remote_save_answered_without_a_receipt_is_not_confirmed(monkeypatch, status, body):
+    def answer_with(method, url, **kwargs):
+        return httpx.Response(status, content=body, request=httpx.Request(method, url))
+
+    monkeypatch.setattr(httpx, "request", answer_with)
+    backend = RemoteBackend(api_url="http://127.0.0.1:1", api_key="test-token", team_id="ws-test")
+    monkeypatch.setattr(backend, "_bootstrap_from_api_key", lambda: None)
+    is_error, answer = raw(
+        server(monkeypatch, backend), "memory_checkpoint_save", {"progress": "CSV done", "next_action": ASK}
+    )
+    assert is_error is True
+    assert "not confirmed" in answer and "look at the thread before saving again" in answer
 
 
 def test_e10_derived_from_the_plan_stores_nothing_and_can_be_switched_off(local, mem, monkeypatch):
@@ -254,7 +361,7 @@ SERVICE_DIR = Path(__file__).resolve().parents[1].parent / "smart-memory-service
 if not SERVICE_DIR.is_dir():  # a .worktrees/<branch> checkout sits two levels deeper
     SERVICE_DIR = Path(__file__).resolve().parents[3] / "smart-memory-service"
 #: Users are provisioned inside the service process, the only one that holds its test config, database name and secret.
-REMOTE_USERS = 3
+REMOTE_USERS = 3  # one per remote test
 SERVE = (
     "import json, sys, tests.conftest\n"
     "from service import app, startup_handler\n"
@@ -366,7 +473,7 @@ def test_remote_e1_save_and_read_back(remote):
 def test_remote_refusal_keeps_the_contract_code(remote):
     mcp, backend = remote
     plan_id, tasks = remote_invoice_plan(backend)
-    answer = call(
+    is_error, answer = raw(
         mcp,
         "memory_checkpoint_save",
         {
@@ -375,7 +482,9 @@ def test_remote_refusal_keeps_the_contract_code(remote):
             "plan_id": plan_id,
         },
     )
+    assert is_error is True
     assert answer.startswith("Checkpoint not saved (next_action_not_ready)")
+    assert sorted(json.loads(answer.split("\n", 1)[1])["detail"]["unmet_dependencies"]) == sorted(tasks[1:3])
 
 
 def test_remote_e11_no_checkpoint_is_an_explicit_none(remote):

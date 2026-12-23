@@ -2217,8 +2217,9 @@ class RemoteBackend(BackendCapabilities):
                 raise CheckpointRefused(detail)
             raise RuntimeError(f"{method} {path} failed: {err}")
         if not isinstance(result, dict):
-            unsure = "; the save may or may not have been stored" if method == "POST" else ""
-            raise RuntimeError(f"{method} {path} failed: empty or unreadable response from the API{unsure}")
+            if method == "POST":
+                return {}  # no receipt: the save tool reports it as not confirmed, never as saved or failed
+            raise RuntimeError(f"{method} {path} failed: empty or unreadable response from the API")
         return result
 
     def checkpoint_save(
