@@ -2,8 +2,8 @@
 
 Tiered tool registration:
   FREE  (41 tools) — no login required, includes the decision suite
-  PRO   (81 tools) — after smartmemory login
-  PRO+  (116 tools) — PRO + SMARTMEMORY_MCP_FULL_TOOLS=true
+  PRO   (83 tools) — after smartmemory login
+  PRO+  (118 tools) — PRO + SMARTMEMORY_MCP_FULL_TOOLS=true
 (Counts are cumulative registered tools, asserted by tests/test_tier_registration.py.)
 
 Backend is independent of tier:
@@ -330,6 +330,7 @@ def _register_tools():
             graph_tools,
             anchor_tools,
             plan_tools,
+            checkpoint_tools,
             agent_tools,
             save_tools,
             pattern_tools,
@@ -341,6 +342,7 @@ def _register_tools():
         graph_tools.register(mcp)
         anchor_tools.register(mcp)
         plan_tools.register(mcp)
+        checkpoint_tools.register(mcp)
         agent_tools.register(mcp)
         save_tools.register_pro(mcp)
         pattern_tools.register(mcp)

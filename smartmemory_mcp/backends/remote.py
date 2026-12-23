@@ -23,6 +23,7 @@ from smartmemory_mcp.tools.common import scoped_options
 
 from .interface import (
     BackendCapabilities,
+    CheckpointRefused,
     DecisionAlreadyDecided,
     DecisionReplacementRefused,
     REPLACEMENT_REFUSAL_CODES,
@@ -2165,6 +2166,56 @@ class RemoteBackend(BackendCapabilities):
         from smartmemory.plans.failure_journal import FailureJournal
 
         return FailureJournal(self).check_before_retry(error_type, context, top_k)
+
+    # -- Checkpoints over /memory/checkpoints (CONTINUITY-MCP-1) --
+
+    def _checkpoint_request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        """A contract error detail raises CheckpointRefused; any other failure raises RuntimeError, never ``none``."""
+        result = self._request(method, path, **kwargs)
+        if err := self._fmt_error(result):
+            body = result.get("body")
+            detail = body.get("detail") if isinstance(body, dict) else None
+            if isinstance(detail, dict) and detail.get("code"):
+                raise CheckpointRefused(detail)
+            raise RuntimeError(f"{method} {path} failed: {err}")
+        if not isinstance(result, dict):
+            unsure = "; the save may or may not have been stored" if method == "POST" else ""
+            raise RuntimeError(f"{method} {path} failed: empty or unreadable response from the API{unsure}")
+        return result
+
+    def checkpoint_save(
+        self,
+        progress: str,
+        next_action: dict[str, Any],
+        thread: str | None = None,
+        plan_id: str | None = None,
+        blocker: dict[str, Any] | None = None,
+        sources: list[dict[str, Any]] | None = None,
+        visibility: str | None = None,
+        created_by: str = "",
+        agent_id: str | None = None,
+    ) -> dict[str, Any]:
+        """POST /memory/checkpoints; a field left out is not sent."""
+        optional = {
+            "thread": thread,
+            "plan_id": plan_id,
+            "blocker": blocker,
+            "sources": sources,
+            "visibility": visibility,
+            "created_by": created_by or None,
+            "agent_id": agent_id,
+        }
+        body = {"progress": progress, "next_action": next_action}
+        body.update({name: value for name, value in optional.items() if value is not None})
+        return self._checkpoint_request("POST", "/memory/checkpoints", json=body)
+
+    def checkpoint_latest(self, thread: str | None = None, plan_id: str | None = None) -> dict[str, Any]:
+        """GET /memory/checkpoints/latest."""
+        params = {name: value for name, value in (("thread", thread), ("plan_id", plan_id)) if value is not None}
+        result = self._checkpoint_request("GET", "/memory/checkpoints/latest", params=params or None)
+        if result.get("state") not in ("found", "derived", "none"):
+            raise RuntimeError("GET /memory/checkpoints/latest answered without a state")
+        return result
 
     # -- Adherence patterns over /memory/patterns (SM-PATTERN-CRUD-1, OWNER D-0089) --
     #

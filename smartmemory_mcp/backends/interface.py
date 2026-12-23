@@ -111,6 +111,17 @@ class DecisionConflictCheckUnavailable(RuntimeError):
         self.check_error = check_error
 
 
+class CheckpointRefused(ValueError):
+    """CONTINUITY-MCP-1: the store refused a checkpoint call; nothing was written. ``code`` is a contract error code
+    (checkpoint_invalid, plan_not_found, next_action_not_ready, checkpoints_off), ``detail`` the contract's Error
+    detail (``code``, ``message``, and ``field`` or ``unmet_dependencies`` where they apply)."""
+
+    def __init__(self, detail: dict[str, Any]) -> None:
+        super().__init__(str(detail.get("message") or detail.get("code")))
+        self.code = str(detail.get("code"))
+        self.detail = detail
+
+
 class BackendCapabilities:
     """Central capability check, including explicitly unsupported operations."""
 
@@ -641,6 +652,25 @@ class MemoryBackend(Protocol):
     def plan_active(self) -> list[dict[str, Any]]: ...
 
     def plan_update_task(self, plan_id: str, task_id: str, status: str) -> None: ...
+
+    def checkpoint_save(
+        self,
+        progress: str,
+        next_action: dict[str, Any],
+        thread: str | None = None,
+        plan_id: str | None = None,
+        blocker: dict[str, Any] | None = None,
+        sources: list[dict[str, Any]] | None = None,
+        visibility: str | None = None,
+        created_by: str = "",
+        agent_id: str | None = None,
+    ) -> dict[str, Any]:
+        """The contract's Checkpoint. Raises CheckpointRefused; nothing is stored then."""
+        ...
+
+    def checkpoint_latest(self, thread: str | None = None, plan_id: str | None = None) -> dict[str, Any]:
+        """The contract's LatestResponse: ``{"state": found|derived|none, "checkpoint": ...}``."""
+        ...
 
     def anchor_set(self, content: str, anchor_type: str, session_id: str) -> str: ...
 

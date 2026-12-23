@@ -1,5 +1,7 @@
 ## 2.0.13
 
+- feat (CONTINUITY-MCP-1): `memory_checkpoint_save` and `memory_checkpoint_get` record where work stands (progress, blocker, exactly one next action, sources) and read it back at the start of the next session, on the local and the remote backend. A save never edits an earlier checkpoint. With no checkpoint the answer is `No checkpoint.`, never invented text. A refused save names the contract code and stores nothing. Both are PRO tools. The hosted server does not offer them yet. The local backend needs a smartmemory-core with `smartmemory.checkpoints`.
+
 Known limits of this version: a decision that replaces another one, or a pending decision, is recorded as stated by the user only once the service it talks to supports it; until then the reply says that it was not recorded that way. When somebody corrects who stated a decision, its evidence stays on the older version, and the reply says so.
 
 - feat (MCP-DECISION-CAPTURE-GAPS-1): a decision the user stated is recorded as stated. `decision_create`, `decision_supersede` (a new replacement) and `decision_create_pending` take `stated_by` ("user" or "agent"). "user" is stored as source `explicit`, with type `choice` and confidence 0.9 unless given. "agent" or nothing keeps today's record (`inferred`, `inference`, 0.8), and the reply says how it was recorded and how to correct it. The reply words what the store kept: a service that drops the source on a replacement is told as such, with one WARNING.
