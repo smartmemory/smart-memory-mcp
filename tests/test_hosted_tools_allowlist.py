@@ -70,6 +70,8 @@ EXCLUDED_TOOLS = (
     "memory_get_violation_patterns",  # reads local rule files
     "memory_anchor_set",  # AnchorManager needs a core SmartMemory
     "memory_plan_create",  # PlanManager needs a core SmartMemory
+    "memory_checkpoint_save",  # not offered hosted in the pilot (CONTINUITY-MCP-1)
+    "memory_checkpoint_get",  # not offered hosted in the pilot (CONTINUITY-MCP-1)
     "pattern_query",  # REST-backed since SM-PATTERN-CRUD-1, not yet audited for hosted
     "pattern_create",  # catalog write, not yet audited for hosted (SM-PATTERN-CRUD-1)
     "pattern_retire",  # catalog write, not yet audited for hosted (SM-PATTERN-CRUD-1)

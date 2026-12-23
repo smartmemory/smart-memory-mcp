@@ -1078,10 +1078,11 @@ def register_free(mcp):
         "notes",
         "hot_topics",
         "last_session",
+        "checkpoint",
     )
 
     # Mirrored from smartmemory.recall_pack.PRESETS.
-    _RECALL_PRESETS = ("wakeup",)
+    _RECALL_PRESETS = ("wakeup", "resume")
 
     @mcp.tool(
         title="Build a recall pack",
@@ -1116,7 +1117,8 @@ def register_free(mcp):
         entries. ``preset`` selects a named section set instead: pass ``"wakeup"`` with a
         small budget (~300 tokens) at session start for an L1 orientation card (active
         plan, anchors, workspace topics, last-session headline) — the default sections go
-        degenerate at that size. Use ``get_working_context`` for the L2 drill-in.
+        degenerate at that size. Pass ``"resume"`` when picking up earlier work: the pack then carries the latest
+        checkpoint. Use ``get_working_context`` for the L2 drill-in.
         ``as_of`` answers every section as of that instant:
         nothing created later; a section that cannot (active plan, anchors) is left
         out and named in ``manifest.dropped_sections``.

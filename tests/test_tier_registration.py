@@ -173,11 +173,11 @@ class TestToolRegistration:
         assert data["names"] == FREE_TOOLS
 
     def test_pro_tier_tool_count(self):
-        """PRO tier registers exactly 77 remote tools (-10 BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1: anchors, plans and the failure journal have no remote implementation; +decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed)."""
+        """PRO tier registers exactly 79 remote tools (+memory_checkpoint_save/_get CONTINUITY-MCP-1; -10 BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1: anchors, plans and the failure journal have no remote implementation; +decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed)."""
         env = _clean_env(SMARTMEMORY_API_KEY="sk_test_key_123")
         data = _run_snippet(env)
-        assert data["count"] == 77, (
-            f"Expected 77 remote PRO tools, got {data['count']}: {data['names']}"
+        assert data["count"] == 79, (
+            f"Expected 79 remote PRO tools, got {data['count']}: {data['names']}"
         )
         assert {"code_blame", "code_read_transcript", "peer_chat"}.isdisjoint(
             data["names"]
@@ -189,13 +189,13 @@ class TestToolRegistration:
             assert tool in data["names"], f"FREE tool {tool!r} missing from PRO tier"
 
     def test_pro_plus_tier_tool_count(self):
-        """PRO_PLUS tier registers exactly 103 remote tools (-21 BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1: the 10 PRO ones, evolution, clustering and insight tools; +decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed; +4 OUTREACH-MARIUS-HITL-SURFACE-1: review_queue_list/settle, supersession_policy_get/set; +2 part 7: review_approval_get/set)."""
+        """PRO_PLUS tier registers exactly 105 remote tools (+memory_checkpoint_save/_get CONTINUITY-MCP-1; -21 BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1: the 10 PRO ones, evolution, clustering and insight tools; +decision_restore DECISION-RESTORE-ONE-ACTION-1; +create_workspace WS-POLICY-10; +transcript_search/_status, DIST-CC-INGEST-1 Phase 4; +2 SM-EVIDENCE-TYPE-1; +4 SM-PATTERN-CRUD-1: pattern_create/update/retire/seed; +4 OUTREACH-MARIUS-HITL-SURFACE-1: review_queue_list/settle, supersession_policy_get/set; +2 part 7: review_approval_get/set)."""
         env = _clean_env(
             SMARTMEMORY_API_KEY="sk_test_key_123", SMARTMEMORY_MCP_FULL_TOOLS="true"
         )
         data = _run_snippet(env)
-        assert data["count"] == 103, (
-            f"Expected 103 remote PRO_PLUS tools, got {data['count']}: {data['names']}"
+        assert data["count"] == 105, (
+            f"Expected 105 remote PRO_PLUS tools, got {data['count']}: {data['names']}"
         )
         assert {
             "review_queue_list",

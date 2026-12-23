@@ -15,6 +15,7 @@ from smartmemory_mcp.tools.common import scoped_options
 from .interface import (
     LOCAL_BROKEN_TOOLS,
     BackendCapabilities,
+    CheckpointRefused,
     DecisionAlreadyDecided,
     DecisionReplacementRefused,
     refuse_onto_extras,
@@ -1726,6 +1727,54 @@ class LocalBackend(BackendCapabilities):
 
     def plan_update_task(self, plan_id: str, task_id: str, status: str) -> None:
         self._plan_manager().update_task(plan_id, task_id, status)
+
+    # -- Checkpoints (CONTINUITY-MCP-1) --
+
+    def _checkpoint_call(self, call: Any) -> Any:
+        """Run ``call(CheckpointManager)``; core's typed refusals leave as CheckpointRefused with the contract detail."""
+        try:
+            from smartmemory.checkpoints import CheckpointManager
+            from smartmemory.checkpoints.errors import CheckpointError
+        except ImportError as exc:
+            log.warning("checkpoint not available: the installed smartmemory-core has no smartmemory.checkpoints")
+            raise RuntimeError("Checkpoints need a newer smartmemory-core (smartmemory.checkpoints is missing).") from exc
+        try:
+            return call(CheckpointManager(self._mem))
+        except CheckpointError as exc:
+            detail = {"code": exc.code, "message": str(exc)}
+            for name in ("field", "unmet_dependencies"):
+                if hasattr(exc, name):
+                    detail[name] = getattr(exc, name)
+            raise CheckpointRefused(detail) from exc
+
+    def checkpoint_save(
+        self,
+        progress: str,
+        next_action: dict[str, Any],
+        thread: str | None = None,
+        plan_id: str | None = None,
+        blocker: dict[str, Any] | None = None,
+        sources: list[dict[str, Any]] | None = None,
+        visibility: str | None = None,
+        created_by: str = "",
+        agent_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._checkpoint_call(
+            lambda manager: manager.save(
+                progress,
+                next_action,
+                thread=thread,
+                plan_id=plan_id,
+                blocker=blocker,
+                sources=sources,
+                visibility=visibility,
+                created_by=created_by,
+                agent_id=agent_id,
+            )
+        )
+
+    def checkpoint_latest(self, thread: str | None = None, plan_id: str | None = None) -> dict[str, Any]:
+        return self._checkpoint_call(lambda manager: manager.latest(thread=thread, plan_id=plan_id))
 
     def anchor_set(self, content: str, anchor_type: str, session_id: str) -> str:
         return self._anchor_manager().set(content, anchor_type, session_id)
