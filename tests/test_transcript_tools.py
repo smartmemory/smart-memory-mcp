@@ -499,3 +499,36 @@ def test_register_does_not_warm(monkeypatch, tmp_path):
     )
     _registered()
     assert called == []
+
+
+# -- BUG-LITE-DOCTOR-MISCOUNTS-WAITING-VECTORS-1: no index file yet ----------------
+
+
+def test_width_comes_from_the_collection_state_before_the_index_file_exists(
+    tmp_path, monkeypatch
+):
+    from smartmemory.stores.vector.backends.usearch import UsearchVectorBackend
+
+    store = UsearchVectorBackend(
+        collection_name="memory", persist_directory=str(tmp_path)
+    )
+    try:
+        store.add(item_id="a", embedding=[1.0] + [0.0] * 7, metadata={})
+        assert not (tmp_path / "memory.usearch").exists()
+        before = (tmp_path / "memory.fts.db").read_bytes()
+
+        assert tt._index_dimension(tmp_path) == 8
+        monkeypatch.setattr(tt, "_query_dimension", lambda: 16)
+        assert "built at 8 dimensions" in tt._embedder_mismatch(tmp_path)
+
+        assert not (tmp_path / "memory.usearch").exists()
+        assert (tmp_path / "memory.fts.db").read_bytes() == before
+    finally:
+        store.close()
+
+
+def test_width_is_unknown_without_index_file_or_readable_state(tmp_path):
+    assert tt._index_dimension(tmp_path) is None
+    assert not (tmp_path / "memory.fts.db").exists()
+    (tmp_path / "memory.fts.db").write_bytes(b"not SQLite")
+    assert tt._index_dimension(tmp_path) is None

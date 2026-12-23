@@ -24,8 +24,11 @@ and are never uploaded.
 
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
 import os
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -74,10 +77,14 @@ def _store_exists(data_dir: Path) -> bool:
 
 
 def _index_dimension(data_dir: Path) -> int | None:
-    """Vector width baked into the on-disk usearch index, or None if unreadable."""
+    """Vector width of the on-disk usearch index, or None if unreadable.
+
+    A new store has no index file until its first vectors are moved into it; the
+    collection's own state has the width from the first save.
+    """
     index_path = data_dir / "memory.usearch"
     if not index_path.exists():
-        return None
+        return _state_dimension(data_dir)
     try:
         from usearch.index import Index
 
@@ -87,6 +94,31 @@ def _index_dimension(data_dir: Path) -> int | None:
     for key in ("dimensions", "ndim", "dimension"):
         if meta.get(key):
             return int(meta[key])
+    return None
+
+
+def _state_dimension(data_dir: Path) -> int | None:
+    """Vector width in the collection's state in SQLite, read-only; None if not recorded."""
+    path = data_dir / "memory.fts.db"
+    if not path.exists():
+        return None
+    try:
+        uri = path.resolve().as_uri() + "?mode=ro"
+        with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=0.3)) as db:
+            tables = db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'vec_state_%'"
+            ).fetchall()
+            for (table,) in tables:
+                quoted = table.replace('"', '""')
+                state = dict(db.execute(f'SELECT k, v FROM "{quoted}"'))
+                if state.get("collection_name") == "memory":
+                    width = json.loads(state.get("dim", "null"))
+                    return int(width) if width else None
+    except (sqlite3.Error, ValueError, TypeError) as exc:  # must not break search
+        logger.warning(
+            "Transcript index width unreadable, embedding mismatch not checked: %s",
+            type(exc).__name__,
+        )
     return None
 
 

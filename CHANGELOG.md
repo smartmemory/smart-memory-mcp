@@ -388,6 +388,7 @@ Version bump to 2.0.1, every SmartMemory repo reads the same version (REL-2.0-VE
 
 ## Unreleased
 
+- fix (BUG-LITE-DOCTOR-MISCOUNTS-WAITING-VECTORS-1): the transcript search tools can again tell you that your embedding settings do not match the transcript index when the index file has not been written yet (newer versions of the core library write it some time after the first save). Before, that check was silently skipped. It only reads the store. Tests: `tests/test_transcript_tools.py`.
 - DHRUV-MCP-SUPERSESSION-LABEL-1: Search and recall text, including hosted results, now labels surfaced successors with `[replaces <first 8 of id>]` from top-level or metadata supersession markers.
 - SM-RECALL-PROFILES-1 fix round 1: Rebase reader presets and their learned-tools dependency onto current 2.0. Preserve stdio workspace discovery and the memory_recall default of 10. Pin the combined FREE/PRO/PRO+ tool counts at 37/77/108.
 
