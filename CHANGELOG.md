@@ -1,3 +1,7 @@
+## Unreleased - BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
+
+- fix: when `decision_search` finds nothing while active decisions are stored, the reply says so in one more line and names `decision_list`. An empty store gets the same reply as before.
+
 ## Unreleased - BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
 
 - fix: the hosted `code_upload` tool refused the bundle our own indexer writes ("accepts only the parsed bundle envelope"), so no code index could be uploaded through the hosted connector. It now takes every field the indexer can emit. A field it does not know is still refused, and the error names it.
