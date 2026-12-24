@@ -99,4 +99,4 @@ def test_schema_unchanged(catalog, name, props, required):
 
 
 def test_catalog_size_unchanged(catalog):
-    assert len(catalog) == 124  # as PRO_PLUS in test_tier_registration.py (+memory_audit_verify, PLAT-AUDIT-VERIFY-MCP-1)
+    assert len(catalog) == 103  # as PRO_PLUS in test_tier_registration.py, which says why
