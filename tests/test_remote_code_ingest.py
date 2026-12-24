@@ -63,6 +63,9 @@ def test_remote_ingest_code_preserves_upload_payload(
         # CODE-INDEXER-HARDEN-1 F8: the only intended change to the pre-move upload is the checkout
         # identity (a non-git temp dir hashes its real path); everything else stays byte-identical.
         assert actual["json"].pop("repo_identity").startswith("path:")
+        # The indexer has grown optional fields since the copy was recorded (CODE-PINS-FINGERPRINT-1).
+        assert actual["json"].pop("fingerprint_scheme")
+        assert set(actual["json"].pop("older_fingerprints")) == {"scheme", "by_item_id"}
         assert summary["publication"] == "not_attempted"
         assert summary["g16_complete"] is False
         assert {d["file_path"] for d in summary["diagnostics"]} == {
@@ -71,6 +74,8 @@ def test_remote_ingest_code_preserves_upload_payload(
             "view.ts",
         }
         for entity in actual["json"]["entities"]:
+            assert entity.pop("body_fingerprint")
+            entity.pop("signature")
             diagnostic = entity.pop("parse_diagnostic")
             assert diagnostic["file_path"] == entity["file_path"]
             assert diagnostic["status"] == "clean"
