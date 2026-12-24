@@ -885,6 +885,50 @@ def test_code_upload_refuses_server_checkout_keys(key):
         registrar.captured["code_upload"].function(bundle)
 
 
+def test_code_upload_takes_every_key_the_indexer_emits(tmp_path):
+    """The allowed list is checked against a real bundle, with every optional key present."""
+    indexer_module = pytest.importorskip("smartmemory.code.indexer")
+    import subprocess
+
+    from smartmemory_mcp.hosted.tools import CODE_BUNDLE_KEYS
+
+    def git(*args):
+        identity = ["-c", "user.name=test", "-c", "user.email=test@invalid.test"]
+        run = subprocess.run(
+            ["git", "-C", str(tmp_path), *identity, *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return run.stdout.strip()
+
+    (tmp_path / "a.py").write_text("def a():\n    return 1\n")
+    (tmp_path / "large.py").write_text("#" * (3 * 1024 * 1024))
+    git("init", "-q")
+    git("add", "a.py")
+    git("commit", "-qm", "one")
+    base = git("rev-parse", "HEAD")
+    bundle, _ = indexer_module.CodeIndexer(
+        None, "test_ingest_repo", str(tmp_path)
+    ).prepare_bundle(["python"], renames_base=base)
+
+    assert "skipped_paths" in bundle
+    assert set(bundle) | {"repo_identity"} == CODE_BUNDLE_KEYS
+
+
+def test_code_upload_names_the_unknown_key():
+    from fastmcp import FastMCP
+
+    from smartmemory_mcp.hosted.tools import _CapturingRegistrar, register_upload_tool
+
+    registrar = _CapturingRegistrar(FastMCP("test_ingest_unknown_key"))
+    register_upload_tool(registrar)
+    with pytest.raises(ValueError, match="Unknown key\\(s\\): test_ingest_extra$"):
+        registrar.captured["code_upload"].function(
+            {"repo": "test_ingest_repo", "entities": [], "test_ingest_extra": "secretish"}
+        )
+
+
 @pytest.mark.parametrize(
     "selector",
     [

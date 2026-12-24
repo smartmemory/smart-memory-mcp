@@ -1,3 +1,7 @@
+## Unreleased - BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
+
+- fix: the hosted `code_upload` tool refused the bundle our own indexer writes ("accepts only the parsed bundle envelope"), so no code index could be uploaded through the hosted connector. It now takes every field the indexer can emit. A field it does not know is still refused, and the error names it.
+
 ## Unreleased - CONTINUITY-PILOT-WAVE-1
 
 - feat (CONTINUITY-MCP-1): `memory_checkpoint_save` and `memory_checkpoint_get` record where work stands (progress, blocker, exactly one next action, sources) and read it back at the start of the next session, on the local and the remote backend. A save never edits an earlier checkpoint. With no checkpoint the answer is `No checkpoint.`, never invented text. A refused save names the contract code and stores nothing. Both are PRO tools. The hosted server does not offer them yet. The local backend needs a smartmemory-core with `smartmemory.checkpoints`.

@@ -179,6 +179,26 @@ class _CapturingRegistrar:
         return getattr(self._mcp, name)
 
 
+# Every top-level key of a code bundle: what core's CodeIndexer.prepare_bundle can emit, plus the
+# repo_identity the uploading client adds. Written out because this module imports no core.
+# tests/test_hosted_tools_allowlist.py fails when core's indexer emits a key that is not here.
+CODE_BUNDLE_KEYS = frozenset(
+    {
+        "repo",
+        "entities",
+        "relations",
+        "commit_hash",
+        "parse_summary",
+        "repo_identity",
+        "skipped_paths",
+        "fingerprint_scheme",
+        "older_fingerprints",
+        "renames",
+        "renames_base",
+    }
+)
+
+
 def register_upload_tool(mcp: Any) -> None:
     """Register the bounded parsed-bundle tool, with no core or filesystem access."""
     from smartmemory_mcp.tools.common import get_backend, graceful
@@ -196,20 +216,20 @@ def register_upload_tool(mcp: Any) -> None:
     def code_upload(bundle: dict[str, Any]) -> dict[str, Any]:
         """Publish a client-parsed/resolved CODE-INGEST-SURFACES-1 bundle.
 
-        Supply repo, entities, relations and optional commit_hash/parse_summary/repo_identity.
+        Supply repo, entities, relations and, optionally, any other field the indexer or client
+        adds: commit_hash, parse_summary, repo_identity, skipped_paths, fingerprint_scheme,
+        older_fingerprints, renames, renames_base.
         No server checkout is read. Workspace is selected by the authenticated session. A repo
         name already claimed by a checkout identity requires the matching repo_identity
         (CODE-INDEXER-HARDEN-1).
         """
-        if set(bundle) - {
-            "repo",
-            "entities",
-            "relations",
-            "commit_hash",
-            "parse_summary",
-            "repo_identity",
-        }:
-            raise ValueError("Code upload accepts only the parsed bundle envelope")
+        unknown = sorted(str(key) for key in set(bundle) - CODE_BUNDLE_KEYS)
+        if unknown:
+            # Names only, bounded: the values may be source or paths.
+            named = ", ".join(key[:64] for key in unknown[:10])
+            raise ValueError(
+                f"Code upload accepts only the parsed bundle envelope. Unknown key(s): {named}"
+            )
         if (
             not isinstance(bundle.get("repo"), str)
             or not bundle["repo"].strip()
