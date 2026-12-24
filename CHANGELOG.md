@@ -1,3 +1,8 @@
+## Unreleased - BUG-SERVICE-PUBLISHED-API-TEXTS-1
+
+- fix: an id of `checkpoints` or `consultant-agreements` is refused before a request is sent, because the service has its own route with that name under `/memory/`.
+- test: the service route table (`tests/fixtures/service_route_table.json`) gains 25 routes the service now serves. No tool is added or removed.
+
 ## Unreleased - CONTINUITY-PILOT-WAVE-1
 
 - feat (CONTINUITY-MCP-1): `memory_checkpoint_save` and `memory_checkpoint_get` record where work stands (progress, blocker, exactly one next action, sources) and read it back at the start of the next session, on the local and the remote backend. A save never edits an earlier checkpoint. With no checkpoint the answer is `No checkpoint.`, never invented text. A refused save names the contract code and stores nothing. Both are PRO tools. The hosted server does not offer them yet. The local backend needs a smartmemory-core with `smartmemory.checkpoints`.
