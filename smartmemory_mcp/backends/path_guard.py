@@ -28,8 +28,8 @@ RESERVED_SEGMENTS: dict[str, frozenset[str]] = {
     "/memory/": frozenset(
         """
         adapters add admin agents analytics anchors api-keys approval-rules archive ask audit beta
-        by-metadata clear clear-all clustering code context decisions edge entities
-        evidence evolution failures feedback governance graph health idp-drift import inference
+        by-metadata checkpoints clear clear-all clustering code consultant-agreements context
+        decisions edge entities evidence evolution failures feedback governance graph health idp-drift import inference
         ingest items launch licensing link list lite locks logs maintenance okf ontology
         opinions patterns personalize pipeline placements plans platform plugins policy procedures
         progress read-around reasoning recall reflect result-feedback routing schemas search

@@ -1,6 +1,10 @@
 ## Unreleased - BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
 
 - fix: the hosted `code_upload` tool refused the bundle our own indexer writes ("accepts only the parsed bundle envelope"), so no code index could be uploaded through the hosted connector. It now takes every field the indexer can emit. A field it does not know is still refused, and the error names it.
+## Unreleased - BUG-SERVICE-PUBLISHED-API-TEXTS-1
+
+- fix: an id of `checkpoints` or `consultant-agreements` is refused before a request is sent, because the service has its own route with that name under `/memory/`.
+- test: the service route table (`tests/fixtures/service_route_table.json`) gains 25 routes the service now serves. No tool is added or removed.
 
 ## Unreleased - CONTINUITY-PILOT-WAVE-1
 
