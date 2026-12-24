@@ -1058,7 +1058,9 @@ def register_free(mcp):
         """Answer from workspace memories, with evidence and relations.
 
         Uses the same answer route as the web app. ``limit`` is the evidence
-        budget (1-50). Provider failures are returned as errors, never answers.
+        budget (1-50). A question that asks why a choice was made may bring up to
+        3 past decisions more, each marked as no longer in force. Provider failures
+        are returned as errors, never answers.
 
         When a current decision matches the question, the answer carries that
         decision's own record in ``decision`` (and it is evidence item 1). A non-empty

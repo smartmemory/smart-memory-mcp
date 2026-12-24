@@ -16,6 +16,7 @@ from .interface import (
     LOCAL_BROKEN_TOOLS,
     BackendCapabilities,
     CheckpointRefused,
+    DecisionRows,
     DecisionAlreadyDecided,
     DecisionReplacementRefused,
     refuse_onto_extras,
@@ -1300,11 +1301,25 @@ class LocalBackend(BackendCapabilities):
             decisions = self._mem.get_decisions_about(
                 topic=topic, limit=limit, as_of=as_of, **options
             )
-        else:
-            decisions = self._decision_queries().get_decisions_about(
-                topic=topic, limit=limit
+            return DecisionRows(_decision_dict(d) for d in decisions)
+        decisions = self._decision_queries().get_decisions_about(
+            topic=topic, limit=limit
+        )
+        return DecisionRows(
+            (_decision_dict(d) for d in decisions),
+            self._matched_decision_ids(topic, decisions),
+        )
+
+    def _matched_decision_ids(self, topic: str, decisions: Any) -> list[str] | None:
+        """Which rows match the topic, or None when it cannot be told (no meaning scores, or an older smartmemory)."""
+        try:
+            from smartmemory.decisions import matched_decision_ids
+        except ImportError:
+            log.warning(
+                "decision_search: this smartmemory version cannot say which rows match the topic; upgrade it"
             )
-        return [_decision_dict(d) for d in decisions]
+            return None
+        return matched_decision_ids(self._mem, topic, decisions)
 
     def decision_supersede(
         self,
@@ -1543,6 +1558,7 @@ class LocalBackend(BackendCapabilities):
             return None
         return {
             "decision": _decision_dict(provenance["decision"]),
+            "why": provenance.get("why"),
             "reasoning_trace": provenance.get("reasoning_trace"),
             "evidence": provenance.get("evidence") or [],
             "superseded": [

@@ -164,7 +164,7 @@ def test_search_uses_the_search_route(monkeypatch):
     method, path, kwargs = transport.calls[0]
     assert (method, path) == ("GET", "/memory/decisions/search")
     assert kwargs["params"] == {"topic": "ledger", "limit": 5}
-    assert "Found 1 decisions about 'ledger'" in out
+    assert "1 decisions returned for 'ledger', nearest first:" in out
 
 
 def test_supersede_posts_the_replacement(monkeypatch):

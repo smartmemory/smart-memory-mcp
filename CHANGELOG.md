@@ -4,6 +4,11 @@ What a user sees: `memory_checkpoint_save` and `memory_checkpoint_get` are no lo
 ## Unreleased - BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
 
 - fix: when `decision_search` finds nothing while active decisions are stored, the reply says so in one more line and names `decision_list`. An empty store gets the same reply as before.
+## Unreleased - BUG-CORE-ASK-LOSES-REPLACED-DECISION-WHY-1
+
+- fix: `decision_search` no longer presents unrelated decisions as found. When none matches it says "No decision clearly matches ... The nearest ones are:" and lists them. When some match, those are counted and listed first, and the rest follow under "Other decisions, less close:". No row is hidden. When it cannot be told (a local store, an older service, a dated search) it says "n decisions returned for ..., nearest first" and claims nothing.
+- feature: `decision_provenance` prints, under each decision that was replaced, why that decision was chosen then and what was rejected then, apart from the reason of the change.
+- Both need a service or `smartmemory` version that sends the fields. Tests: `tests/test_decision_search_no_match.py`.
 
 ## Unreleased - BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
 
