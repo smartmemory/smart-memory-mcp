@@ -16,6 +16,17 @@ from .models import MemoryResult
 LOCAL_BROKEN_TOOLS: dict[str, str] = {}
 
 
+class DecisionRows(list):
+    """The rows of a decision search, plus which of them match its topic.
+
+    ``matched_ids``: the ids that match, ``[]`` for a measured "no match" (the rows are only the nearest ones), None when
+    that cannot be told. The rows are never filtered by it."""
+
+    def __init__(self, rows: Any = (), matched_ids: list[str] | None = None):
+        super().__init__(rows)
+        self.matched_ids = matched_ids
+
+
 class EvidenceRefused(ValueError):
     """SM-EVIDENCE-TYPE-1: the store refused an evidence write or link, with the cause in the message.
 

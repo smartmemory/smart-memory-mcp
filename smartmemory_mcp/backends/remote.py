@@ -24,6 +24,7 @@ from smartmemory_mcp.tools.common import scoped_options
 from .interface import (
     BackendCapabilities,
     CheckpointRefused,
+    DecisionRows,
     DecisionAlreadyDecided,
     DecisionReplacementRefused,
     REPLACEMENT_REFUSAL_CODES,
@@ -1885,7 +1886,7 @@ class RemoteBackend(BackendCapabilities):
         result = self._decision_request(
             "GET", "/memory/decisions/search", params=params
         )
-        return list(result.get("decisions") or [])
+        return DecisionRows(result.get("decisions") or [], result.get("matched_ids"))
 
     def decision_supersede(
         self,

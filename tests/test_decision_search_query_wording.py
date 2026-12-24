@@ -75,3 +75,53 @@ def test_c_both_same_ok_both_different_refused_neither_refused():
 def test_d_instructions_say_the_same():
     for text in (LOCAL_INSTRUCTIONS, HOSTED_INSTRUCTIONS):
         assert "question in their own words as query" in text
+
+
+class _StoreWithDecisions(_Backend):
+    """The search finds nothing; the list has ``rows`` (or fails)."""
+
+    def __init__(self, rows=(), error=None):
+        super().__init__()
+        self.rows, self.error, self.listed = list(rows), error, []
+
+    def decision_list(self, **kw):
+        self.listed.append(kw)
+        if self.error:
+            raise self.error
+        return self.rows
+
+
+def _empty_search(backend, **kw):
+    mcp = _FakeMCP()
+    decision_tools.register(mcp)
+    with patch(
+        "smartmemory_mcp.tools.decision_tools.get_backend", return_value=backend
+    ):
+        return mcp.tools["decision_search"](query="kiosk", **kw)
+
+
+def test_e_empty_search_names_decision_list_when_decisions_exist():
+    """BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1: "nothing found" is not read as "nothing decided"."""
+    be = _StoreWithDecisions(rows=[object()])
+    first, second = _empty_search(be).splitlines()
+    assert first == "No decisions found about: kiosk"
+    assert "active decisions are stored" in second and "decision_list" in second
+    assert be.listed == [{"limit": 1}]
+
+
+def test_e_the_look_carries_the_same_instant():
+    be = _StoreWithDecisions(rows=[object()])
+    out = _empty_search(be, as_of="2026-12-01T00:00:00+00:00")
+    assert "decision_list" in out
+    assert be.listed[0]["as_of"] == be.calls[0]["as_of"]
+
+
+def test_e_an_empty_store_gets_no_extra_line():
+    assert _empty_search(_StoreWithDecisions()) == "No decisions found about: kiosk"
+
+
+def test_e_a_failed_look_costs_only_the_hint(caplog):
+    be = _StoreWithDecisions(error=RuntimeError("secret text"))
+    assert _empty_search(be) == "No decisions found about: kiosk"
+    assert "the hint is left out (RuntimeError)" in caplog.text
+    assert "secret text" not in caplog.text
