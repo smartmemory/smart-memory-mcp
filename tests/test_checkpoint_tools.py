@@ -39,6 +39,11 @@ E4_NEXT = "Ask Dana whether the 41 duplicate March rows are dropped or kept"
 NONE_JSON = {"state": "none", "checkpoint": None}
 
 
+@pytest.fixture(autouse=True)
+def _checkpoints_on(monkeypatch):
+    monkeypatch.setenv("SMARTMEMORY_CHECKPOINTS", "on")  # off unless set (CONTINUITY-EXIT-2)
+
+
 def server(monkeypatch, backend) -> FastMCP:
     monkeypatch.setattr(common, "_backend", backend)
     mcp = FastMCP("test_checkpoint_tools")
