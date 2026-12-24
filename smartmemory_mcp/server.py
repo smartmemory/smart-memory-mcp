@@ -343,7 +343,9 @@ def _register_tools():
         graph_tools.register(mcp)
         anchor_tools.register(mcp)
         plan_tools.register(mcp)
-        checkpoint_tools.register(mcp)
+        # Parked (CONTINUITY-EXIT-2): listed only when switched on.
+        if checkpoint_tools.switched_on():
+            checkpoint_tools.register(mcp)
         agent_tools.register(mcp)
         save_tools.register_pro(mcp)
         pattern_tools.register(mcp)

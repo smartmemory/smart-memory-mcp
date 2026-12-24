@@ -1,3 +1,7 @@
+## Unreleased - CONTINUITY-EXIT-2: the checkpoint tools are off unless switched on
+
+What a user sees: `memory_checkpoint_save` and `memory_checkpoint_get` are no longer listed, on the local and the remote backend, unless `SMARTMEMORY_CHECKPOINTS=on` is set in the MCP server's environment (restart to apply). The feature is parked: its test did not show that it helps. The code stays and nothing stored is deleted.
+
 ## Unreleased - BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
 
 - fix: the hosted `code_upload` tool refused the bundle our own indexer writes ("accepts only the parsed bundle envelope"), so no code index could be uploaded through the hosted connector. It now takes every field the indexer can emit. A field it does not know is still refused, and the error names it.

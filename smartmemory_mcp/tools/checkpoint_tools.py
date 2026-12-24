@@ -2,9 +2,14 @@
 
 A checkpoint records where a line of work stands: progress, what blocks it and exactly one next action. A save never
 edits an earlier checkpoint. Both backends return the contract's own JSON.
+
+The feature is parked (CONTINUITY-EXIT-2): the server lists these tools only when ``SMARTMEMORY_CHECKPOINTS=on``, for
+the local and the remote backend alike, the same setting smartmemory-core and the service read.
 """
 
 import json
+import logging
+import os
 import re
 from typing import Any, Dict, List, Optional
 
@@ -14,6 +19,9 @@ from mcp.types import ToolAnnotations
 from ..backends.interface import CheckpointRefused
 from .common import get_backend, graceful
 
+logger = logging.getLogger(__name__)
+
+SETTING_ENABLED = "SMARTMEMORY_CHECKPOINTS"
 NO_CHECKPOINT = "No checkpoint."
 
 
@@ -41,6 +49,14 @@ def _is_stored(checkpoint: Any) -> bool:
     if not isinstance(checkpoint, dict) or checkpoint.get("kind") != "stored":
         return False
     return bool(_STORED_ID.fullmatch(str(checkpoint.get("checkpoint_id"))))
+
+
+def switched_on() -> bool:
+    """True only when the setting is ``on``; unset, ``off`` and any other value (with one WARNING) are off."""
+    raw = os.environ.get(SETTING_ENABLED)
+    if raw not in (None, "on", "off"):
+        logger.warning("%s=%r is not on or off; the checkpoint tools are not listed", SETTING_ENABLED, raw)
+    return raw == "on"
 
 
 def register(mcp):
