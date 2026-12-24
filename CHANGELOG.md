@@ -1,21 +1,23 @@
-## Unreleased - CONTINUITY-EXIT-2: the checkpoint tools are off unless switched on
+## 2.0.14
+
+### CONTINUITY-EXIT-2: the checkpoint tools are off unless switched on
 
 What a user sees: `memory_checkpoint_save` and `memory_checkpoint_get` are no longer listed, on the local and the remote backend, unless `SMARTMEMORY_CHECKPOINTS=on` is set in the MCP server's environment (restart to apply). The feature is parked: its test did not show that it helps. The code stays and nothing stored is deleted.
 
-## Unreleased - BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
+### BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
 
 - fix: the hosted `code_upload` tool refused the bundle our own indexer writes ("accepts only the parsed bundle envelope"), so no code index could be uploaded through the hosted connector. It now takes every field the indexer can emit. A field it does not know is still refused, and the error names it.
-## Unreleased - BUG-SERVICE-PUBLISHED-API-TEXTS-1
+### BUG-SERVICE-PUBLISHED-API-TEXTS-1
 
 - fix: an id of `checkpoints` or `consultant-agreements` is refused before a request is sent, because the service has its own route with that name under `/memory/`.
 - test: the service route table (`tests/fixtures/service_route_table.json`) gains 25 routes the service now serves. No tool is added or removed.
 
-## Unreleased - CONTINUITY-PILOT-WAVE-1
+### CONTINUITY-PILOT-WAVE-1
 
 - feat (CONTINUITY-MCP-1): `memory_checkpoint_save` and `memory_checkpoint_get` record where work stands (progress, blocker, exactly one next action, sources) and read it back at the start of the next session, on the local and the remote backend. A save never edits an earlier checkpoint. With no checkpoint the answer is `No checkpoint.`, never invented text. A refused save names the contract code and stores nothing. Both are PRO tools. The hosted server does not offer them yet. The local backend needs a smartmemory-core with `smartmemory.checkpoints`.
 - fix (CONTINUITY-PILOT-WAVE-1): a refused checkpoint save or read is an MCP error (`isError`) with the same code and detail, on both backends. "Nothing saved yet" stays a normal answer. An empty `thread` or `plan_id` is refused with `checkpoint_invalid` and the field name instead of selecting other work. A save whose answer names no stored checkpoint reads "not confirmed, look at the thread before saving again".
 
-## Unreleased - BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1
+### BUG-MCP-REMOTE-UNIMPLEMENTED-SILENT-1
 
 - fix: over a remote service, 19 tools answered a refusal as ordinary text, so an agent believed a plan, an anchor or a failure was saved. The tools with no remote implementation (anchors, `memory_plan_create`, `_active`, `_update_task`, `memory_log_failure`, evolution runs, `clustering_run`, `insight_health`, `_reflect`, `_maintenance_status`, `_personalize`, `_feedback`, `_ground`) are no longer listed there, and calling one is a tool error. `memory_check_failure` is hidden with them: it said "No prior failures" where none can be logged.
 - fix: in every mode, an operation the backend does not have, a missing `smartmemory` package and a backend that does not answer are tool errors (`isError`), not text.
