@@ -1,6 +1,9 @@
 ## Unreleased - CONTINUITY-EXIT-2: the checkpoint tools are off unless switched on
 
 What a user sees: `memory_checkpoint_save` and `memory_checkpoint_get` are no longer listed, on the local and the remote backend, unless `SMARTMEMORY_CHECKPOINTS=on` is set in the MCP server's environment (restart to apply). The feature is parked: its test did not show that it helps. The code stays and nothing stored is deleted.
+## Unreleased - BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
+
+- fix: when `decision_search` finds nothing while active decisions are stored, the reply says so in one more line and names `decision_list`. An empty store gets the same reply as before.
 
 ## Unreleased - BUG-MCP-CODE-UPLOAD-REFUSES-OWN-BUNDLE-1
 

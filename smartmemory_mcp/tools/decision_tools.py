@@ -302,6 +302,22 @@ def _row_statement(decision: Any) -> str:
     )
 
 
+def _others_line(backend: Any, **scope: Any) -> str:
+    """One more line for an empty search while the store has active decisions (else "").
+
+    The search already answered, so a failed look only costs the hint: it is logged, not raised."""
+    try:
+        if not backend.decision_list(limit=1, **scope):
+            return ""
+    except Exception as e:
+        logger.warning(
+            "decision_search: could not check for other active decisions, the hint is left out (%s)",
+            type(e).__name__,
+        )
+        return ""
+    return "\nThis does not mean there are none: active decisions are stored here. Call decision_list to read them."
+
+
 def _summary_line(decision: Any) -> str:
     """One list/search row. Shared so both tools cannot drift apart."""
     decision = withheld_view(decision)
@@ -851,7 +867,9 @@ def register(mcp):
 
             when = "" if as_of is None else f" as of {as_of}"
             if not decisions:
-                return f"No decisions found about: {topic}{when}"
+                return f"No decisions found about: {topic}{when}" + _others_line(
+                    backend, **dated(as_of), **options
+                )
 
             output = [f"Found {len(decisions)} decisions about '{topic}'{when}:\n"]
             output.extend(_summary_line(d) for d in decisions)
