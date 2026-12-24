@@ -44,6 +44,7 @@ from .common import (
     dated,
     get_backend,
     graceful,
+    is_withheld,
     scoped_options,
     resolution_text,
     withheld_view,
@@ -219,6 +220,28 @@ def _evidence_row_line(row: Any, *, dated: bool = False) -> Optional[str]:
     return f"- {head}" + (f" ({', '.join(dates)})" if dates else "")
 
 
+def _own_reason_lines(provenance: Dict[str, Any], key: str, row_id: Any) -> List[str]:
+    """Why the listed decision itself was chosen and what it was chosen over, from the ``why`` answer.
+
+    Not the reason of the change, which the row above it carries. A replaced decision's reason is said to be the reason
+    of then. Nothing when the answer has no such link (a dated read, a hidden decision, an older server)."""
+    why = provenance.get("why")
+    links = _row_get(why, "replaces" if key == "superseded" else "replaced_by")
+    links = links if isinstance(links, (list, tuple)) else [links]
+    link = next(
+        (x for x in links if x is not None and _row_get(x, "decision_id") == row_id),
+        None,
+    )
+    if row_id is None or link is None:
+        return []
+    then = " then" if key == "superseded" else ""
+    reason, rejected = _row_get(link, "own_reason"), _row_get(link, "own_rejected")
+    out = [f"  - why it was chosen{then}: {_trim(reason)}"] if reason else []
+    if rejected:
+        out.append(f"  - rejected{then}: {'; '.join(_trim(r) for r in rejected)}")
+    return out
+
+
 def _provenance_rows(provenance: Dict[str, Any], *, dated: bool = False) -> List[str]:
     """Evidence, superseded and successor sections: the count header, then one line per row.
 
@@ -261,7 +284,13 @@ def _provenance_rows(provenance: Dict[str, Any], *, dated: bool = False) -> List
         if not rows:
             continue
         out.append(f"{header}: {len(rows)} {unit}")
-        out.extend(text for row in rows if (text := line(row)))
+        for row in rows:
+            if text := line(row):
+                out.append(text)
+                if key != "evidence" and not dated and not is_withheld(row):
+                    out += _own_reason_lines(
+                        provenance, key, _row_get(row, "decision_id")
+                    )
     return out
 
 
@@ -330,6 +359,26 @@ def _summary_line(decision: Any) -> str:
         f"{_row_statement(decision)}{_uncertainty_marker(decision)}{(' ' + diagnostic) if diagnostic else ''}"
     )
     return with_attribution("\n".join([row, *why_lines(decision, row=True)]), decision)
+
+
+def _search_text(decisions: Any, about: str) -> str:
+    """The text of a decision search. Every row is shown; ``matched_ids`` (when known) only says which ones match."""
+    matched_ids = getattr(decisions, "matched_ids", None)
+    if matched_ids is None:  # it cannot be told which rows match, so nothing is claimed about them
+        head = f"{len(decisions)} decisions returned for {about}, nearest first:\n"
+        return "\n".join([head, *(_summary_line(d) for d in decisions)])
+    known = set(matched_ids)
+    matched = [d for d in decisions if _field(d, "decision_id") in known]
+    others = [d for d in decisions if _field(d, "decision_id") not in known]
+    if not matched:
+        head = f"No decision clearly matches {about}. The nearest ones are:\n"
+        return "\n".join([head, *(_summary_line(d) for d in others)])
+    output = [f"Found {len(matched)} decisions about {about}:\n"]
+    output += [_summary_line(d) for d in matched]
+    if others:
+        output += ["\nOther decisions, less close:"]
+        output += [_summary_line(d) for d in others]
+    return "\n".join(output)
 
 
 def _present(value: Any) -> bool:
@@ -871,9 +920,7 @@ def register(mcp):
                     backend, **dated(as_of), **options
                 )
 
-            output = [f"Found {len(decisions)} decisions about '{topic}'{when}:\n"]
-            output.extend(_summary_line(d) for d in decisions)
-            return "\n".join(output)
+            return _search_text(decisions, f"'{topic}'{when}")
         except Exception as e:
             logger.error(f"Failed to search decisions: {e}", exc_info=True)
             raise

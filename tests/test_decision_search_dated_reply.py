@@ -46,7 +46,7 @@ def test_d1_empty_dated_search_names_the_instant():
 
 def test_d2_dated_search_with_rows_names_the_instant():
     first = _search([_row()], as_of=AS_OF).splitlines()[0]
-    assert first == f"Found 1 decisions about 'kiosk' as of {AS_OF}:"
+    assert first == f"1 decisions returned for 'kiosk' as of {AS_OF}, nearest first:"
 
 
 def test_d3_undated_empty_is_unchanged():
@@ -54,4 +54,4 @@ def test_d3_undated_empty_is_unchanged():
 
 
 def test_d4_undated_rows_header_is_unchanged():
-    assert _search([_row()]).splitlines()[0] == "Found 1 decisions about 'kiosk':"
+    assert _search([_row()]).splitlines()[0] == "1 decisions returned for 'kiosk', nearest first:"
