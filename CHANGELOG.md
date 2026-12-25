@@ -1,3 +1,10 @@
+## Unreleased - Evolution tools say when nothing ran (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
+
+- fix: `evolution_trigger` answered "completed successfully" when nothing ran. It now says that nothing ran and why. A run that failed in part says so, and a failed run is an error.
+- fix: the opinion synthesis, observation synthesis and opinion reinforcement tools report what they created or updated, say when there was nothing to do, and report failures.
+- fix: `clustering_run` raises an error when clustering failed instead of reporting "completed", and `evolution_status` no longer reports "idle" when the store cannot be read.
+- No change in what evolution does.
+
 ## Unreleased - BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
 
 - fix: when `decision_search` finds nothing while active decisions are stored, the reply says so in one more line and names `decision_list`. An empty store gets the same reply as before.
