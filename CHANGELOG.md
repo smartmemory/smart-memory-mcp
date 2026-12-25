@@ -1,3 +1,8 @@
+## Unreleased - BUG-OPINION-REINFORCE-REPEAT-WEAKENS-1
+
+- feature: `evolution_reinforce_opinions` names each opinion it lowered (id, from, to) and each one it archived, says how many a long list leaves out, and says how to find an archived opinion and bring it back. With nothing changed it says so.
+- Needs a `smartmemory` version that names the changes. With an older one the answer is as before. Test: `tests/test_opinion_reinforce_answer.py`.
+
 ## Unreleased - BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
 
 - fix: when `decision_search` finds nothing while active decisions are stored, the reply says so in one more line and names `decision_list`. An empty store gets the same reply as before.
