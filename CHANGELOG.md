@@ -2,6 +2,12 @@
 
 - feature: `evolution_reinforce_opinions` names each opinion it lowered (id, from, to) and each one it archived, says how many a long list leaves out, and says how to find an archived opinion and bring it back. With nothing changed it says so.
 - Needs a `smartmemory` version that names the changes. With an older one the answer is as before. Test: `tests/test_opinion_reinforce_answer.py`.
+## Unreleased - Evolution tools say when nothing ran (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
+
+- fix: `evolution_trigger` answered "completed successfully" when nothing ran. It now says that nothing ran and why. A run that failed in part says so, and a failed run is an error.
+- fix: the opinion synthesis, observation synthesis and opinion reinforcement tools report what they created or updated, say when there was nothing to do, and report failures.
+- fix: `clustering_run` raises an error when clustering failed instead of reporting "completed", and `evolution_status` no longer reports "idle" when the store cannot be read.
+- No change in what evolution does.
 
 ## Unreleased - BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
 

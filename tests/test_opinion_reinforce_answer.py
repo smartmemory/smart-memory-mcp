@@ -15,7 +15,9 @@ from fastmcp import Client, FastMCP
 from smartmemory_mcp.backends.local import LocalBackend
 from smartmemory_mcp.tools import evolution_tools, memory_tools
 
-DONE = "Opinion reinforcement completed."
+ONE = "Opinion reinforcement completed: 1 memory updated."
+TWO = "Opinion reinforcement completed: 2 memories updated."
+NONE = "Opinion reinforcement ran and reported no new or updated memories."
 
 
 def _server(monkeypatch, backend):
@@ -86,14 +88,14 @@ def test_the_answer_names_the_changes_and_a_second_run_has_none(world):
     _opinion(memory, "test_kept", 0.6)
     _opinion(memory, "test_gone", 0.22)
     first = call("evolution_reinforce_opinions")
-    assert first.startswith(DONE)
+    assert first.startswith(f"{TWO}\n")
     assert "Lowered (2):" in first
     assert "- test_kept: 0.60 to 0.55" in first
     assert "- test_gone: 0.22 to 0.17" in first
     assert "Archived (1):\n- test_gone\n" in first
     assert "short meetings" not in first
     second = call("evolution_reinforce_opinions")
-    assert second == f"{DONE}\nNo opinion was lowered or archived."
+    assert second == f"{NONE}\nNo opinion was lowered or archived."
 
 
 def test_the_named_way_finds_an_archived_opinion_and_brings_it_back(world):
@@ -126,8 +128,9 @@ def test_the_named_way_finds_an_archived_opinion_and_brings_it_back(world):
     ],
 )
 def test_a_cut_list_says_what_is_left_out(monkeypatch, stats, said):
-    backend = SimpleNamespace(
-        run_evolver=lambda name, **_: SimpleNamespace(stats=stats)
-    )
+    from smartmemory.plugins.evolvers.result import EvolverResult
+
+    result = EvolverResult(updated_ids=["a"], stats=stats)
+    backend = SimpleNamespace(run_evolver=lambda name, **_: result)
     answer = _server(monkeypatch, backend)("evolution_reinforce_opinions")
-    assert answer == "\n".join(line for line in (DONE, said) if line)
+    assert answer == "\n".join(line for line in (ONE, said) if line)
