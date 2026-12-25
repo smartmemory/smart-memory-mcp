@@ -1,6 +1,7 @@
 """Evolution, clustering, and synthesis MCP tools."""
 
 import logging
+from typing import Any
 
 from fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
@@ -75,6 +76,38 @@ def _evolver_answer(name: str, result) -> str:
         if why:
             return f"{name} had nothing to do: {why}."
     return f"{name} ran and reported no new or updated memories."
+
+
+def _opinion_changes(result: Any) -> list[str]:
+    """What a reinforcement run changed, as lines: ids and values, never an opinion's text.
+
+    Empty when the installed ``smartmemory`` does not name its changes.
+    """
+    stats = getattr(result, "stats", None) or {}
+    if "lowered" not in stats or "archived_ids" not in stats:
+        return []
+    lines: list[str] = []
+    for title, rows, left_out in (
+        (
+            "Lowered",
+            [f"{c['id']}: {c['from']:.2f} to {c['to']:.2f}" for c in stats["lowered"]],
+            stats.get("lowered_left_out", 0),
+        ),
+        ("Archived", stats["archived_ids"], stats.get("archived_left_out", 0)),
+    ):
+        if rows:
+            lines.append(f"{title} ({len(rows) + left_out}):")
+            lines.extend(f"- {row}" for row in rows)
+        if left_out:
+            lines.append(f"- and {left_out} more, not listed here")
+    if not lines:
+        return ["No opinion was lowered or archived."]
+    if stats["archived_ids"]:
+        lines.append(
+            "Archived opinions are kept but no longer show in a normal search. To see them, use memory_search "
+            'with memory_type="opinion" and include_archived=true. These tools cannot bring one back yet.'
+        )
+    return lines
 
 
 def register(mcp):
@@ -191,10 +224,17 @@ def register(mcp):
     )
     @graceful
     def evolution_reinforce_opinions() -> str:
-        """Run opinion reinforcement — update confidence scores based on new evidence."""
+        """Run opinion reinforcement — update confidence scores based on new evidence.
+
+        An opinion without new support is lowered at most once per 30 days, so a repeated
+        run changes nothing more. The answer names each opinion that was lowered (id, from,
+        to) and each one that was archived, and says how to find archived ones.
+        """
         backend = get_backend()
         result = backend.run_evolver("opinion_reinforcement", log=logger)
-        return _evolver_answer("Opinion reinforcement", result)
+        return "\n".join(
+            [_evolver_answer("Opinion reinforcement", result), *_opinion_changes(result)]
+        )
 
     @mcp.tool(
         title="Cluster duplicate entities",
