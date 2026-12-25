@@ -1,18 +1,20 @@
-## Unreleased - BUG-OPINION-REINFORCE-REPEAT-WEAKENS-1
+## 2.0.15
+
+### BUG-OPINION-REINFORCE-REPEAT-WEAKENS-1
 
 - feature: `evolution_reinforce_opinions` names each opinion it lowered (id, from, to) and each one it archived, says how many a long list leaves out, and says how to find an archived opinion (`memory_search` with `include_archived=true`). No tool brings one back yet, and the answer says so. With nothing changed it says so.
 - Needs a `smartmemory` version that names the changes. With an older one the answer is as before. Test: `tests/test_opinion_reinforce_answer.py`.
-## Unreleased - Evolution tools say when nothing ran (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
+### Evolution tools say when nothing ran (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
 
 - fix: `evolution_trigger` answered "completed successfully" when nothing ran. It now says that nothing ran and why. A run that failed in part says so, and a failed run is an error.
 - fix: the opinion synthesis, observation synthesis and opinion reinforcement tools report what they created or updated, say when there was nothing to do, and report failures.
 - fix: `clustering_run` raises an error when clustering failed instead of reporting "completed", and `evolution_status` no longer reports "idle" when the store cannot be read.
 - No change in what evolution does.
 
-## Unreleased - BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
+### BUG-DECISION-SEARCH-TASK-WORDS-NOT-FOUND-1
 
 - fix: when `decision_search` finds nothing while active decisions are stored, the reply says so in one more line and names `decision_list`. An empty store gets the same reply as before.
-## Unreleased - BUG-CORE-ASK-LOSES-REPLACED-DECISION-WHY-1
+### BUG-CORE-ASK-LOSES-REPLACED-DECISION-WHY-1
 
 - fix: `decision_search` no longer presents unrelated decisions as found. When none matches it says "No decision clearly matches ... The nearest ones are:" and lists them. When some match, those are counted and listed first, and the rest follow under "Other decisions, less close:". No row is hidden. When it cannot be told (a local store, an older service, a dated search) it says "n decisions returned for ..., nearest first" and claims nothing.
 - feature: `decision_provenance` prints, under each decision that was replaced, why that decision was chosen then and what was rejected then, apart from the reason of the change.
