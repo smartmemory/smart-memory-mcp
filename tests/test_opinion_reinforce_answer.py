@@ -55,6 +55,8 @@ def world(tmp_path, monkeypatch):
         pipeline_profile=PipelineConfig.lite(llm_enabled=False),
         spawn_worker=False,
     )
+    # a local search goes through the app's one store, which reads the user's setup: hand it this store
+    monkeypatch.setattr("smartmemory_app.storage.get_memory", lambda *a, **k: memory)
     backend = LocalBackend()
     backend._mem = memory
     try:
