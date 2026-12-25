@@ -1,6 +1,6 @@
 ## Unreleased - BUG-OPINION-REINFORCE-REPEAT-WEAKENS-1
 
-- feature: `evolution_reinforce_opinions` names each opinion it lowered (id, from, to) and each one it archived, says how many a long list leaves out, and says how to find an archived opinion and bring it back. With nothing changed it says so.
+- feature: `evolution_reinforce_opinions` names each opinion it lowered (id, from, to) and each one it archived, says how many a long list leaves out, and says how to find an archived opinion (`memory_search` with `include_archived=true`). No tool brings one back yet, and the answer says so. With nothing changed it says so.
 - Needs a `smartmemory` version that names the changes. With an older one the answer is as before. Test: `tests/test_opinion_reinforce_answer.py`.
 ## Unreleased - Evolution tools say when nothing ran (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
 

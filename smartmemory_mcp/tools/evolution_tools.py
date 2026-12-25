@@ -105,8 +105,7 @@ def _opinion_changes(result: Any) -> list[str]:
     if stats["archived_ids"]:
         lines.append(
             "Archived opinions are kept but no longer show in a normal search. To see them, use memory_search "
-            'with memory_type="opinion" and include_archived=true. To bring one back, use memory_update with '
-            'its id and properties={"archived": false}.'
+            'with memory_type="opinion" and include_archived=true. These tools cannot bring one back yet.'
         )
     return lines
 

@@ -98,19 +98,17 @@ def test_the_answer_names_the_changes_and_a_second_run_has_none(world):
     assert second == f"{NONE}\nNo opinion was lowered or archived."
 
 
-def test_the_named_way_finds_an_archived_opinion_and_brings_it_back(world):
+def test_the_named_way_finds_an_archived_opinion(world):
     call, memory = world
     _opinion(memory, "test_gone", 0.22)
     answer = call("evolution_reinforce_opinions")
     assert 'memory_type="opinion" and include_archived=true' in answer
+    # no tool restores an archived opinion, so the answer names none
+    assert "cannot bring one back" in answer
+    assert "memory_update" not in answer
     asked = {"query": "short meetings", "memory_type": "opinion"}
     assert "test_gone" not in call("memory_search", **asked)
     assert "test_gone" in call("memory_search", **asked, include_archived=True)
-    assert 'properties={"archived": false}' in answer
-    call("memory_update", item_id="test_gone", properties={"archived": False})
-    assert "test_gone" in call("memory_search", **asked)
-    call("evolution_reinforce_opinions")
-    assert "test_gone" in call("memory_search", **asked)
 
 
 @pytest.mark.parametrize(
