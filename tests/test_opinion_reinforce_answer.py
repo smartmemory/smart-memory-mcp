@@ -22,7 +22,9 @@ def _server(monkeypatch, backend):
     server = FastMCP("opinions")
     for module in (evolution_tools, memory_tools):
         monkeypatch.setattr(module, "get_backend", lambda: backend)
-        module.register(server)
+    evolution_tools.register(server)
+    memory_tools.register_free(server)
+    memory_tools.register_pro(server)
 
     def call(name, **arguments):
         async def go():
