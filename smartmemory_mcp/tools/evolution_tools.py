@@ -233,8 +233,7 @@ def register(mcp):
         """
         backend = get_backend()
         result = backend.run_evolver("opinion_reinforcement", log=logger)
-        return "
-".join(
+        return "\n".join(
             [_evolver_answer("Opinion reinforcement", result), *_opinion_changes(result)]
         )
 
