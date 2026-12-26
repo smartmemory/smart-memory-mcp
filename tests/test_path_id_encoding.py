@@ -57,6 +57,12 @@ PATH_CONVERTORS = {
     ("GET", "/memory/archive/{archive_uri}"),
     ("GET", "/memory/ontology/templates/{template_id}"),
     ("DELETE", "/memory/ontology/templates/{template_id}"),
+    ("POST", "/memory/ontology/queue/{type_id}/approve"),
+    ("POST", "/memory/ontology/queue/{type_id}/assign"),
+    ("POST", "/memory/ontology/queue/{type_id}/edit-promote"),
+    ("POST", "/memory/ontology/queue/{type_id}/merge"),
+    ("POST", "/memory/ontology/queue/{type_id}/reject"),
+    ("POST", "/memory/ontology/queue/{type_id}/undo"),
 }
 
 # review-r2's 12 probe ids, the brief's additions, and a few more of the class.
