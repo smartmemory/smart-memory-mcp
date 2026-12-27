@@ -37,7 +37,7 @@ RESERVED_SEGMENTS: dict[str, frozenset[str]] = {
         validate vector worker workflows workspace-templates workspaces zettel
         """.split()
     ),
-    "/memory/decisions/": frozenset({"create", "pending", "search", "auto-changes", "effects", "digest", "site-rules"}),
+    "/memory/decisions/": frozenset({"create", "pending", "search", "auto-changes", "effects", "digest", "site-rules", "compare"}),
     "/memory/decisions/pending/": frozenset({"create"}),
     "/memory/patterns/": frozenset({"seed"}),
     "/memory/agents/": frozenset(),
