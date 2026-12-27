@@ -51,12 +51,13 @@ REVIEW = "tools/review_tools.py"
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 
 # Service params declared with Starlette's `:path` convertor (regex `.*`, crosses `/`).
-# OpenAPI drops the convertor, so it is listed here; the snapshot test re-derives it
-# from the service route sources (service tests/contracts/test_mcp_route_contract.py).
+# OpenAPI drops the convertor, so it is listed here; the service re-derives it from the
+# routes its app has mounted (service tests/contracts/test_mcp_route_contract.py).
 PATH_CONVERTORS = {
     ("GET", "/memory/archive/{archive_uri}"),
     ("GET", "/memory/ontology/templates/{template_id}"),
     ("DELETE", "/memory/ontology/templates/{template_id}"),
+    ("DELETE", "/memory/ontology/patterns/{pattern_name}"),
     ("POST", "/memory/ontology/queue/{type_id}/approve"),
     ("POST", "/memory/ontology/queue/{type_id}/assign"),
     ("POST", "/memory/ontology/queue/{type_id}/edit-promote"),

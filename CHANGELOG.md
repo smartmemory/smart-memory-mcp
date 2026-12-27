@@ -1,7 +1,7 @@
 ## Unreleased - WEB-ONTOLOGY-REVIEW-PROOF-1
 
 - fix: an id of `compare` is refused before a request is sent, because the service has its own route `GET /memory/decisions/compare`.
-- test: the service route table (`tests/fixtures/service_route_table.json`) gains 10 routes the service now serves, among them the review of learned types and patterns. The addresses under `/memory/ontology/queue/{type_id}` may hold a name with a slash. No tool is added or removed.
+- test: the service route table (`tests/fixtures/service_route_table.json`) gains 10 routes the service now serves, among them the review of learned types and patterns. The addresses under `/memory/ontology/queue/{type_id}` may hold a name with a slash, and so may the word in `DELETE /memory/ontology/patterns/{pattern_name}`. No tool is added or removed.
 
 ## Unreleased - BUG-OPINION-REINFORCE-REPEAT-WEAKENS-1
 
