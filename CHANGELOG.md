@@ -1,3 +1,7 @@
+## Unreleased - Official MCP Registry entry
+
+- Updated the hosted-only listing to match the 2.0.14 MCP release and linked the Hub client chooser. The README now links the current package release and explains how to verify the workspace after sign-in. Registry publication is separate from a package release.
+
 ## Unreleased - WEB-ONTOLOGY-REVIEW-PROOF-1
 
 - fix: an id of `compare` is refused before a request is sent, because the service has its own route `GET /memory/decisions/compare`.

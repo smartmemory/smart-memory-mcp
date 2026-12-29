@@ -2,8 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.smartmemory/smartmemory-mcp",
   "title": "SmartMemory",
-  "description": "Graph + vector memory for agents: recall, ingest, search, distill. Hosted, OAuth or API key.",
-  "version": "2.0.0",
+  "description": "Save decisions in one AI client and recall them in another with hosted SmartMemory.",
+  "version": "2.0.14",
+  "websiteUrl": "https://hub.smartmemory.ai/#tools/mcp-server",
   "remotes": [
     {
       "type": "streamable-http",

@@ -10,7 +10,8 @@ MCP server exposing SmartMemory operations to MCP-compatible clients (Claude Des
 
 ## Status
 
-**Version:** 0.2.1
+See the [current Python release](https://pypi.org/project/smartmemory-mcp/) and
+[choose your AI client in SmartMemory Hub](https://hub.smartmemory.ai/#tools/mcp-server).
 
 ## Quick start
 
@@ -20,7 +21,9 @@ Use the hosted server. Nothing to install:
 claude mcp add --transport http smartmemory https://mcp.smartmemory.ai/mcp
 ```
 
-The first tool call opens a browser for consent. Other clients (Claude.ai, Grok, xAI API) are under [Client configuration](#client-configuration).
+In Claude Code, open `/mcp`, select SmartMemory and complete sign-in in your browser.
+Ask the client to run `whoami` to check your account and workspace before saving anything.
+See [Client configuration](#client-configuration) for other clients.
 
 Run it yourself instead (pip install, stdio):
 
