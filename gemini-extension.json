@@ -1,0 +1,10 @@
+{
+  "name": "smartmemory",
+  "version": "2.0.14",
+  "description": "The expertise layer for AI tools: your decisions, rules and lessons, kept.",
+  "mcpServers": {
+    "smartmemory": {
+      "httpUrl": "https://mcp.smartmemory.ai/mcp"
+    }
+  }
+}

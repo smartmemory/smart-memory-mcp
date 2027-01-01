@@ -64,6 +64,20 @@ jobs:
               sys.exit("::error::Could not find project version line")
           pyproject.write_text(text)
 
+          # The MCP Registry entry and the Gemini CLI extension name the same release. File edits only; nothing publishes.
+          for name in ("server.json", "gemini-extension.json"):
+              entry_file = pathlib.Path(name)
+              entry_text, count = re.subn(
+                  r'^  "version": "[^"]+"',
+                  f'  "version": "{version}"',
+                  entry_file.read_text(),
+                  count=1,
+                  flags=re.M,
+              )
+              if count != 1:
+                  sys.exit(f"::error::Could not find the {name} version line")
+              entry_file.write_text(entry_text)
+
           changelog = pathlib.Path("CHANGELOG.md")
           if changelog.exists():
               current = changelog.read_text()
@@ -90,7 +104,7 @@ jobs:
           if git diff --quiet; then
             echo "Already at $V; no version commit needed."
           else
-            git add pyproject.toml CHANGELOG.md
+            git add pyproject.toml server.json gemini-extension.json CHANGELOG.md
             git commit -m "chore(version): track product version $V (single-source lockstep)"
             git push origin HEAD:main
           fi

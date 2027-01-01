@@ -1,3 +1,12 @@
+## Unreleased - Install guide and Gemini CLI extension (DIST-REGISTRIES-1 SA-8, R11)
+
+- Added [llms-install.md](llms-install.md), the setup guide AI installers such as Cline read, for the hosted server.
+- Added `gemini-extension.json` for the same hosted server. Install: `gemini extensions install https://github.com/smartmemory/smart-memory-mcp`. Neither was run against a real account or client.
+
+## Unreleased - A release raises the registry entry version (DIST-REGISTRIES-1)
+
+- The release sync (`.github/workflows/sync-core.yml`) now copies the product version into `server.json` and `gemini-extension.json` as well as `pyproject.toml`. It does not publish to the MCP Registry. Test: `tests/test_registry_entry_version.py`.
+
 ## Unreleased - Official MCP Registry entry
 
 - Updated the hosted-only listing to match the 2.0.14 MCP release and linked the Hub client chooser. The README now links the current package release and explains how to verify the workspace after sign-in. Registry publication is separate from a package release.
